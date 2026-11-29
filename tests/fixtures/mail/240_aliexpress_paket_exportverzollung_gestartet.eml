@@ -1,0 +1,27 @@
+X-Fixture: synthetic - written by hand after the wording of a real mail (#76); name, numbers, items, address and link invented
+From: AliExpress <transaction@notice.aliexpress.com>
+To: max@example.org
+Subject: =?utf-8?q?Paket_00340999999999990041=3A_Exportverzollung_gestartet?=
+Date: Mon, 05 Oct 2026 20:30:00 +0800
+Message-ID: <synthetic-240@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body>
+<p>Beim Zoll im Ursprungsland/-region</p>
+<p>Exportverzollung begonnen</p>
+<p>Hallo Max Mustermann,</p>
+<p>Ihr Paket 00340999999999990041 durchläuft derzeit die Exportverzollung. Klicken Sie auf die Schaltfläche unten, um die aktuellen Sendungsverfolgungsdetails zu sehen.</p>
+<p><a href="https://www.aliexpress.com/p/tracking/index.html?o_ids=9999999999990045">Paket verfolgen</a></p>
+<p>.</p>
+<p>Paketinfos</p>
+<p>.</p>
+<p>Beispiel-Schrauben Set Edelstahl...</p>
+<p>Variante E</p>
+<p>x1</p>
+<p>.</p>
+<p>Versand nach</p>
+<p>Musterstraße 1, Musterstadt</p>
+<p>Max Mustermann (+49) 0000000000</p>
+</body></html>

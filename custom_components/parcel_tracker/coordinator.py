@@ -47,6 +47,7 @@ from .carriers.track17 import (
 )
 from .carriers.ups import BudgetExhausted, UpsCarrier, next_month_start
 from .const import (
+    AHEAD_OF_CARRIER_SHOPS,
     AMAZON_UNRECOGNIZED_LIMIT,
     ANNOUNCE_MAX_WAIT,
     CARRIER_AUTO,
@@ -113,6 +114,7 @@ from .mail.apply import (
     cancelled_part,
     close_unconfirmed,
     fold_delivered,
+    kept_on_way,
     link_tracking,
     mark_received,
     order_of,
@@ -1616,6 +1618,9 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                 eta_to=result.eta_to or known.eta_to,
                 delivered_at=known.delivered_at,
             )
+        answered = result.status  # (how often to ask: what the carrier itself said)
+        if shop := self._on_way_by_shop(parcel, known, result):
+            result = kept_on_way(result, known, shop)
         if (
             result.status is ParcelStatus.OUT_FOR_DELIVERY
             and known is not None
@@ -1718,7 +1723,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         parcel.last_error = None
         parcel.error_streak = 0
         parcel.first_error_at = None
-        parcel.next_poll_at = self._next_poll(result.status, now, key)
+        parcel.next_poll_at = self._next_poll(answered, now, key)
         if old is None and result.status is ParcelStatus.DELIVERED:
             self._untold(parcel)
         elif old is None and _first_news(parcel):
@@ -1726,6 +1731,32 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             self._fire(parcel, ParcelStatus.UNKNOWN)
         if old is not None and old != result.status and self._news(parcel, old, took_over):
             self._fire(parcel, old)
+
+    def _on_way_by_shop(
+        self, parcel: Parcel, known: TrackingResult | None, result: TrackingResult
+    ) -> TrackingResult | None:
+        """The result that tells an order's box is on its way while the carrier's answer only
+        announces it (AHEAD_OF_CARRIER_SHOPS); None if there is none.
+
+        The order's own, else that of another order in the same box, whether a mail or an
+        earlier answer of the carrier told it ("announced" never takes it back): some
+        mails about a box name one of its orders only, and orders of one box are one row on
+        the card only while they have one status.
+        """
+        if (
+            parcel.carrier not in AHEAD_OF_CARRIER_SHOPS
+            or parcel.tracking_ref is None
+            or result.status is not ParcelStatus.PRE_TRANSIT
+        ):
+            return None
+        box = [known] + [
+            strip_enrichment(other.result)
+            for other in self.store.parcels.values()
+            if other is not parcel
+            and other.carrier == parcel.carrier
+            and other.poll_target == parcel.poll_target
+        ]
+        return next((r for r in box if r and r.status is ParcelStatus.IN_TRANSIT), None)
 
     def _next_poll(self, status: ParcelStatus, now: datetime, key: str) -> datetime | None:
         """When a carrier that answered is asked again; None if never."""

@@ -1688,6 +1688,22 @@ def _joined(ours: TrackingResult | None, theirs: TrackingResult | None) -> Track
     return replace(theirs, **changes)
 
 
+def kept_on_way(
+    theirs: TrackingResult, ours: TrackingResult | None, shop: TrackingResult
+) -> TrackingResult:
+    """The carrier only announced (``theirs``) a box known to be on its way: the status and
+    words of that (``shop``: the order's own result or another order's of the same box, from
+    a mail or an earlier answer of the carrier) stay, and the history lines the order had
+    (``ours``) are put together with the carrier's (``_joined``). Nothing else is kept here:
+    the day is the caller's, as for any answer."""
+    return replace(
+        theirs,
+        status=shop.status,
+        status_text=shop.status_text,
+        events=_joined(ours, theirs).events,
+    )
+
+
 def _fold(parcels: dict[str, Parcel], parcel: Parcel, order: Parcel, keep: bool = False) -> None:
     """Make a carrier's parcel and the shop order it belongs to one entry: the order.
 

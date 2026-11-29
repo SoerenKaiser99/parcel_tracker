@@ -218,6 +218,12 @@ MAIL_ETA_CARRIERS = frozenset({"hermes", "gls", "dpd", "post_at"})
 # Their answer "unknown" (a step nobody knows yet) keeps the status known before instead of
 # replacing it: HES may add steps to its page at any time.
 KEEP_STATUS_CARRIERS = frozenset({"hes"})
+# Their mails tell the way of a box long before the carrier at its end has it: AliExpress
+# announces the number at DHL while the box still flies. The carrier's "announced" does not
+# take an order on its way back to "Bestellt" then, whoever told that it is.
+# (Not the other shops: a seller there calls an order shipped with the label, and the carrier
+# knows better.)
+AHEAD_OF_CARRIER_SHOPS = frozenset({"aliexpress"})
 # DHL may take an estimate back and compute it anew: a day and window it named are kept
 # while the parcel is on its way, until that day is over.
 KEEP_ETA_UNTIL_DAY_CARRIERS = frozenset({"dhl"})

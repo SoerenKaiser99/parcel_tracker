@@ -1,0 +1,27 @@
+X-Fixture: synthetic - written by hand after the wording of a real mail (#76); name, numbers, items, address and link invented
+From: AliExpress <transaction@notice.aliexpress.com>
+To: max@example.org
+Subject: =?utf-8?q?Packst=C3=BCck_00340999999999990041=3A_beim_Zoll?=
+Date: Wed, 07 Oct 2026 16:00:00 +0800
+Message-ID: <synthetic-243@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body>
+<p>Das ist die nächste Station für Ihre Lieferung</p>
+<p>Zollabfertigung hat begonnen</p>
+<p>Hallo Max Mustermann,</p>
+<p>Ihr Packstück 00340999999999990041 wird derzeit zollabgefertigt. Tippen Sie unten für die Anzeige, wo es sich befindet und wann Sie es erwarten können.</p>
+<p><a href="https://www.aliexpress.com/p/tracking/index.html?o_ids=9999999999990045">Lieferung verfolgen</a></p>
+<p>.</p>
+<p>Paketinfos</p>
+<p>.</p>
+<p>Beispiel-Schrauben Set Edelstahl...</p>
+<p>Variante E</p>
+<p>x1</p>
+<p>.</p>
+<p>Versand nach</p>
+<p>Musterstraße 1, Musterstadt</p>
+<p>Max Mustermann (+49) 0000000000</p>
+</body></html>

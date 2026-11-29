@@ -1,0 +1,27 @@
+X-Fixture: synthetic - written by hand after the wording of a real mail (#76); name, numbers, items, address and link invented
+From: AliExpress <transaction@notice.aliexpress.com>
+To: max@example.org
+Subject: =?utf-8?q?Bestellung_9999999999990045=3A_Sortierzentrum_erreicht?=
+Date: Sun, 04 Oct 2026 14:20:00 +0800
+Message-ID: <synthetic-239@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body>
+<p>Unterwegs im Ursprungsland/-region.</p>
+<p>Sortierung in Bearbeitung</p>
+<p>Hallo Max Mustermann,</p>
+<p>Ihr Paket mit der Bestellung 9999999999990045 ist im Sortierzentrum des Versandlands eingetroffen. Klicken Sie auf die Schaltfläche unten, um die aktuellen Sendungsverfolgungsdetails zu sehen.</p>
+<p><a href="https://www.aliexpress.com/p/tracking/index.html?o_ids=9999999999990045">Paket verfolgen</a></p>
+<p>.</p>
+<p>Paketinfos</p>
+<p>.</p>
+<p>Beispiel-Schrauben Set Edelstahl...</p>
+<p>Variante E</p>
+<p>x1</p>
+<p>.</p>
+<p>Versand nach</p>
+<p>Musterstraße 1, Musterstadt</p>
+<p>Max Mustermann (+49) 0000000000</p>
+</body></html>

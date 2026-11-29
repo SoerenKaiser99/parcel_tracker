@@ -1,0 +1,44 @@
+X-Fixture: synthetic - written by hand after the wording of a real mail (#76); name, numbers, items, address and link invented
+From: AliExpress <transaction@notice.aliexpress.com>
+To: max@example.org
+Subject: =?utf-8?q?Bestellung_9999999999990041=3A_Lager_verlassen?=
+Date: Sun, 04 Oct 2026 07:10:00 +0800
+Message-ID: <synthetic-238@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<html><body>
+<p>Unterwegs im Ursprungsland/-region</p>
+<p>Lager verlassen</p>
+<p>Hallo Max Mustermann,</p>
+<p>Ihr Paket mit der Bestellung 9999999999990041 hat das Lager verlassen und ist unterwegs. Klicken Sie auf die Schaltfläche unten, um die aktuellen Sendungsverfolgungsdetails zu sehen.</p>
+<p><a href="https://www.aliexpress.com/p/tracking/index.html?o_ids=9999999999990041,9999999999990042,9999999999990043,9999999999990044,9999999999990045,9999999999990046">Bestellung verfolgen</a></p>
+<p>.</p>
+<p>Paketinfos</p>
+<p>.</p>
+<p>Beispiel-Kabel USB-C auf USB-C 2 m...</p>
+<p>Variante A</p>
+<p>x1</p>
+<p>.</p>
+<p>Beispiel-Halter für Werkzeug Wand...</p>
+<p>Variante B</p>
+<p>x1</p>
+<p>.</p>
+<p>Beispiel-Lampe mit Bewegungsmelder...</p>
+<p>Variante C</p>
+<p>x1</p>
+<p>.</p>
+<p>Beispiel-Sensor für Temperatur...</p>
+<p>Variante D</p>
+<p>x1</p>
+<p>.</p>
+<p>Beispiel-Schrauben Set Edelstahl...</p>
+<p>Variante E</p>
+<p>x1</p>
+<p>.</p>
+<p>Weitere Artikel</p>
+<p>Versand nach</p>
+<p>Musterstraße 1, Musterstadt</p>
+<p>Max Mustermann (+49) 0000000000</p>
+</body></html>

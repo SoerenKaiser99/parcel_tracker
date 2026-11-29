@@ -58,6 +58,9 @@ _ORDER_STEPS: dict[str, tuple[ParcelStatus, str | None]] = {
     # (the steps of the mails of autumn 2024)
     "verzollt": (_ON_WAY, "Verzollt"),
     "im lieferzentrum": (_ON_WAY, "Im Lieferzentrum"),
+    # (still in the country of departure, #76)
+    "lager verlassen": (_ON_WAY, "Lager verlassen"),
+    "sortierzentrum erreicht": (_ON_WAY, "Sortierzentrum erreicht"),
     # ("wird in Kürze ausgeliefert": soon, no day)
     "zur auslieferung bereit": (_ON_WAY, "Zur Auslieferung bereit"),
     "zugestellt": (ParcelStatus.DELIVERED, None),
@@ -95,6 +98,13 @@ _PARCEL_STEPS: dict[str, str | None] = {
     # (#74: also under "Paket <number>: …")
     "importverzollung gestartet": "Importverzollung gestartet",
     "im versandzentrum": "Im Versandzentrum",
+    # (#76: seen as "Paket <number>: …", "beim Zoll" as "Packstück <number>: …". A step of
+    # the way like the others, no problem: the next mail is mostly "beendet".)
+    "exportverzollung gestartet": "Exportverzollung gestartet",
+    "exportverzollung abgeschlossen": "Exportverzollung abgeschlossen",
+    "an fluggesellschaft übergeben": "An Fluggesellschaft übergeben",
+    "beim zoll": "Beim Zoll",
+    "importverzollung abgeschlossen": "Importverzollung abgeschlossen",
     # (the body only says that there is news from the country of departure)
     "hat eine aktualisierung": None,
 }
