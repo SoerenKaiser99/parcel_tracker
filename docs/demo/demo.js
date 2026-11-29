@@ -10,8 +10,9 @@
 //   ?added=missing_key  add a DHL parcel through the form, as without a DHL key: the card
 //                 shows its note under the head (?added=ups: the same for UPS without
 //                 credentials; with ?add=always the note stands under the form)
-//   ?show=active  card option show (also ?show=today, ?show=today_possible): the card is
-//                 only there while something is due; with the demo's parcels it stays
+//   ?show=active  card option show (also ?show=today, ?show=today_possible, ?show=soon):
+//                 the card is only there while something is due; with the demo's parcels
+//                 it stays
 //   ?empty=1      no parcels at all: together with ?show=… the card hides itself
 //   ?edit=1       pretend the dashboard is being edited (preview): a hidden card stays and
 //                 says in one line why it would be hidden

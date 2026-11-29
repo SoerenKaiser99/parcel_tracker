@@ -583,8 +583,10 @@ function headerShown(config) {
 // Card option show: when the card is on the dashboard at all. "always" (default), "active"
 // (while a parcel is not delivered yet: sensor.pakete_unterwegs > 0), "today" (something
 // comes today for sure or was delivered today), "today_possible" (like "today", also when
-// a delivery window includes today). Anything else is "always".
-const SHOW_MODES = ["always", "active", "today", "today_possible"];
+// a delivery window includes today), "soon" (a parcel can come within SOON_DAYS days or is
+// on its way without a day, see soonCount; or something was delivered today). Anything else
+// is "always".
+const SHOW_MODES = ["always", "active", "today", "today_possible", "soon"];
 function showMode(config) {
   const value = config && typeof config.show === "string" ? config.show.trim().toLowerCase() : "";
   return SHOW_MODES.includes(value) ? value : "always";
@@ -607,11 +609,66 @@ function readCount(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+// The parcel sensors the card knows (state objects), in no order.
+function parcelStates(hass) {
+  const entities = (hass && hass.entities) || {};
+  const states = (hass && hass.states) || {};
+  return Object.keys(entities)
+    .filter((id) => entities[id].platform === "parcel_tracker" && id.startsWith("sensor.paket_"))
+    .map((id) => states[id])
+    .filter((st) => st && st.attributes && st.attributes.number != null);
+}
+
+// Option `show: soon`: today, tomorrow and the day after.
+const SOON_DAYS = 2;
+// Only ordered or announced: nothing is on its way yet.
+const NOT_SENT = ["pre_transit", "unknown"];
+
+// Whether an open parcel counts for `show: soon`; null when its sensor does not tell.
+// days_until is the first day of a delivery window, negative once it has begun or is over.
+// A parcel in delivery comes today (sensor.pakete_heute counts it even if its estimate
+// begins later), one ready for pickup is there: their day does not matter.
+function comesSoon(st) {
+  if (!Object.prototype.hasOwnProperty.call(STATE_LABEL, st.state)) return null;
+  if (st.state === "out_for_delivery" || st.state === PICKUP) return true;
+  const days = st.attributes.days_until;
+  if (days === null) return !NOT_SENT.includes(st.state);
+  return typeof days === "number" ? days <= SOON_DAYS : null;
+}
+
+// How many open parcels count for `show: soon`. Which parcels are open says
+// sensor.pakete_unterwegs (no sent, delivered or cancelled ones), when they come their own
+// sensors. null when that cannot be read and no other parcel counts. A gift whose sensor
+// cannot be read does not count unless `gifts` is "show": the card cannot tell whether it
+// hides that gift (the list entry's `gift` is all it knows of it).
+function soonCount(hass, active, keep, gifts) {
+  if (!active) return null;
+  const list = (active.attributes || {}).parcels;
+  if (!Array.isArray(list)) return readCount(active.state) === 0 ? 0 : null;
+  const open = list.filter((p) => p && (!keep || keep.has(p.number)));
+  if (!open.length) return 0;
+  const sensors = new Map(parcelStates(hass).map((st) => [st.attributes.number, st]));
+  const soon = open.map((p) => {
+    const is = sensors.has(p.number) ? comesSoon(sensors.get(p.number)) : null;
+    return is === null && p.gift && gifts !== "show" ? false : is;
+  });
+  const n = soon.filter((x) => x === true).length;
+  return n === 0 && soon.includes(null) ? null : n;
+}
+
+// What was delivered today, for `show: soon`: gifts without a readable sensor as above.
+function soonDelivered(hass, list, gifts) {
+  if (!Array.isArray(list) || gifts === "show" || !list.some((p) => p && p.gift)) return list;
+  const readable = new Set(parcelStates(hass).filter((st) => comesSoon(st) !== null)
+    .map((st) => st.attributes.number));
+  return list.filter((p) => p && (!p.gift || readable.has(p.number)));
+}
+
 // Whether the card has something to show for its option. The counts come from the
 // integration's sensors; a count that cannot be read (an integration from before v0.3.11
 // has no sensor.pakete_unterwegs) keeps the card visible rather than hiding it for good.
 // With the card option `person` (`keep`: the numbers the card shows) only those parcels count.
-function shouldShow(mode, hass, keep = null) {
+function shouldShow(mode, hass, keep = null, gifts = "show") {
   if (mode === "always" || !SHOW_MODES.includes(mode)) return true;
   const states = hass && hass.states ? hass.states : {};
   const mine = (list, n) => (keep ? keptCount(list, keep, n) : n);
@@ -619,6 +676,12 @@ function shouldShow(mode, hass, keep = null) {
   if (mode === "active") {
     const active = states[ACTIVE_ENTITY];
     counts = [active ? readCount(mine((active.attributes || {}).parcels, active.state)) : null];
+  } else if (mode === "soon") {
+    const today = states[TODAY_ENTITY];
+    const a = today && today.attributes ? today.attributes : {};
+    const done = soonDelivered(hass, a.delivered_today, gifts);
+    counts = [soonCount(hass, states[ACTIVE_ENTITY], keep, gifts),
+      readCount(mine(done, done === a.delivered_today ? a.delivered_today_count : done.length))];
   } else {
     const today = states[TODAY_ENTITY];
     const a = today && today.attributes ? today.attributes : {};
@@ -810,7 +873,7 @@ class ParcelTrackerCard extends HTMLElement {
   // hui-card then takes the card out of the layout, so no gap stays in masonry and
   // sections views. While hidden the card still gets `hass` and shows itself again.
   _syncVisibility() {
-    const wanted = shouldShow(this._show, this._hass, this._keep());
+    const wanted = shouldShow(this._show, this._hass, this._keep(), this._gifts);
     const editing = this._preview === true || this._editMode === true;
     // An open add form is being typed into: the card stays until it is closed. So does
     // a card that still shows the note about the parcel just added.
@@ -998,11 +1061,7 @@ class ParcelTrackerCard extends HTMLElement {
   }
 
   _parcels() {
-    const h = this._hass;
-    return Object.keys(h.entities || {})
-      .filter((id) => h.entities[id].platform === "parcel_tracker" && id.startsWith("sensor.paket_"))
-      .map((id) => h.states[id])
-      .filter((st) => st && st.attributes && st.attributes.number != null)
+    return parcelStates(this._hass)
       .sort((x, y) => ORDER(x.state, x.attributes) - ORDER(y.state, y.attributes)
         || (hasDate(x.attributes) ? x.attributes.days_until : 99) - (hasDate(y.attributes) ? y.attributes.days_until : 99));
   }

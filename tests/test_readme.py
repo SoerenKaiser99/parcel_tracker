@@ -475,7 +475,7 @@ def test_demo_page_knows_the_add_form_views():
 def test_demo_page_knows_the_show_option():
     js = (DEMO / "demo.js").read_text(encoding="utf-8")
     for text in (
-        "?show=active", "?show=today", "?show=today_possible", "?empty=1", "?edit=1",
+        "?show=active", "?show=today", "?show=today_possible", "?show=soon", "?empty=1", "?edit=1",
         '"sensor.pakete_unterwegs"', '"sensor.pakete_moeglich"',
         '"sensor.pakete_zugestellt_heute"',
     ):

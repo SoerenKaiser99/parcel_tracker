@@ -242,7 +242,7 @@ mode: restart
     show: active
     ```
 
-    `active` zeigt die Karte, solange ein Paket noch nicht zugestellt ist. Mit `today` erscheint sie nur, wenn heute sicher etwas kommt oder schon zugestellt wurde, mit `today_possible` zusätzlich bei möglichen Paketen. Alle Werte: [Die Karte](karte.md#show-wann-die-karte-sichtbar-ist).
+    `active` zeigt die Karte, solange ein Paket noch nicht zugestellt ist. Mit `today` erscheint sie nur, wenn heute sicher etwas kommt oder schon zugestellt wurde, mit `today_possible` zusätzlich bei möglichen Paketen. Mit `soon` (seit v0.3.70) erscheint sie ab zwei Tagen vor dem Liefertag, außerdem bei Paketen, die ohne Liefertag unterwegs, in Zustellung oder abholbereit sind, und wenn heute etwas zugestellt wurde. Alle Werte: [Die Karte](karte.md#show-wann-die-karte-sichtbar-ist).
 
 === "Sichtbarkeit von Home Assistant"
 

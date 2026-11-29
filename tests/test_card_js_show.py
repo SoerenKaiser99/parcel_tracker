@@ -31,6 +31,7 @@ const sandbox = {
   customElements: { get: (n) => defined[n], define: (n, c) => { defined[n] = c; } },
   window: {},
   location: { reload() {} },
+  document: { createElement: () => fakeEl() },
 };
 vm.createContext(sandbox);
 vm.runInContext(
@@ -44,7 +45,7 @@ const Card = defined["parcel-tracker-card"];
 const fakeEl = () => {
   const el = {
     hidden: false, value: "", innerHTML: "", textContent: "", className: "", title: "",
-    listeners: {}, attrs: {}, kids: {},
+    listeners: {}, attrs: {}, kids: {}, dataset: {},
     addEventListener(name, fn) { el.listeners[name] = fn; },
     setAttribute(name, value) { el.attrs[name] = String(value); },
     focus() {},
@@ -53,6 +54,9 @@ const fakeEl = () => {
       if (sel === 'option[value="other"]') return null;
       return (el.kids[sel] ||= fakeEl());
     },
+    querySelectorAll() { return []; },
+    appendChild() {},
+    toggleAttribute() {},
     insertAdjacentHTML() {},
   };
   return el;
@@ -77,7 +81,7 @@ function hassWith({ today = [0, 0, 0], active = 0 } = {}) {
   return { states, entities: {}, callService: async () => {} };
 }
 
-function mount(config, hass, before) {
+function mount(config, hass, before, after = hass) {
   const card = new Card();
   const els = {};
   const root = {
@@ -87,7 +91,7 @@ function mount(config, hass, before) {
   card.attachShadow = () => root;
   if (before) before(card);
   card.setConfig(config);
-  card.hass = hass;
+  card.hass = after;
   return { card, els, root };
 }
 const look = (m) => ({
@@ -103,6 +107,7 @@ out.mode = {
   today: sandbox.__mode({ show: "today" }),
   todayPossible: sandbox.__mode({ show: "today_possible" }),
   upper: sandbox.__mode({ show: " Today_Possible " }), unknown: sandbox.__mode({ show: "never" }),
+  soon: sandbox.__mode({ show: "SOON" }),
   bool: sandbox.__mode({ show: true }), nothing: sandbox.__mode({ show: null }),
 };
 
@@ -179,10 +184,133 @@ changed.card.setConfig({});
 out.configChanged = look(changed);
 changed.card.setConfig({ show: "today" });
 out.configChangedBack = look(changed);
+
+// ---- show: soon ----------------------------------------------------------------------
+// parcels: [state, days_until, more]; more: attributes (`number`), `closed` (not in
+// sensor.pakete_unterwegs), `gone` (in its list, without a sensor of its own).
+function soonHass(parcels, { delivered = [], active = {}, today = {} } = {}) {
+  tick += 1;
+  const states = {};
+  const entities = {};
+  const open = [];
+  parcels.forEach(([state, days, { closed, gone, listed, listedGift, ...more } = {}], i) => {
+    const number = listed || more.number || `99999999990${i}`;
+    if (!closed) open.push({ number, gift: listedGift || more.gift === true });
+    if (gone) return;
+    const id = `sensor.paket_${i}`;
+    entities[id] = { platform: "parcel_tracker" };
+    states[id] = { entity_id: id, state, last_updated: "t" + tick,
+      attributes: { number, carrier: "dhl", days_until: days, events: [], ...more } };
+  });
+  states["sensor.pakete_unterwegs"] = { state: String(open.length),
+    attributes: { parcels: open }, last_updated: "t" + tick, ...active };
+  states["sensor.pakete_heute"] = { state: "0", last_updated: "t" + tick,
+    attributes: { parcels: [], possible: [], possible_count: 0,
+      delivered_today: delivered.map((number) => ({ number, gift: number === "G" })),
+      delivered_today_count: delivered.length }, ...today };
+  return { states, entities, callService: async () => {} };
+}
+const soon = (...args) => sandbox.__show("soon", soonHass(...args));
+out.soonDays = {};
+for (const state of ["pre_transit", "unknown", "in_transit", "at_delivery_depot", "exception",
+                     "out_for_delivery", "awaiting_pickup"]) {
+  out.soonDays[state] = [-5, 0, 1, 2, 3, 166, null].map((days) => soon([[state, days]]));
+}
+out.soon = {
+  nothing: soon([]),
+  // The first day of a span counts, its last day does not.
+  spanFrom2: soon([["in_transit", 2, { eta_date: "2030-01-03", eta_latest: "2030-01-09" }]]),
+  spanFrom3: soon([["in_transit", 3, { eta_date: "2030-01-04", eta_latest: "2030-01-09" }]]),
+  spanRunning: soon([["pre_transit", -4, { eta_date: "2030-01-01", eta_latest: "2030-01-09" }]]),
+  oneOfMany: soon([["pre_transit", 166], ["pre_transit", null], ["in_transit", 2]]),
+  noneOfMany: soon([["pre_transit", 166], ["pre_transit", null], ["in_transit", 3]]),
+  closed: soon([["in_transit", 0, { closed: true, outgoing: true }],
+                ["in_transit", null, { closed: true, outgoing: true }],
+                ["cancelled", 0, { closed: true }], ["delivered", 0, { closed: true }]]),
+  deliveredToday: soon([["delivered", null, { closed: true, number: "N" }]],
+                       { delivered: ["N"] }),
+  // Unreadable sources keep the card.
+  noActive: soon([["pre_transit", 9]], { active: { state: "unavailable", attributes: {} } }),
+  oldActive: soon([["pre_transit", 9]], { active: { attributes: {} } }),
+  noToday: soon([["pre_transit", 9]], { today: { state: "unavailable", attributes: {} } }),
+  parcelGone: soon([["pre_transit", 9, { gone: true }]]),
+  parcelUnavailable: soon([["unavailable", null]]),
+  noDaysAttribute: soon([["pre_transit", undefined]]),
+};
+const soonKeep = (parcels, keep, opts) =>
+  sandbox.__show("soon", soonHass(parcels, opts), new Set(keep));
+const TWO = [["in_transit", 1, { number: "A" }], ["pre_transit", 9, { number: "B" }]];
+out.soonKeep = {
+  mine: soonKeep(TWO, ["A"]), other: soonKeep(TWO, ["B"]), none: soonKeep(TWO, []),
+  delivered: soonKeep([], ["D"], { delivered: ["D"] }),
+  deliveredOther: soonKeep([], ["B"], { delivered: ["D"] }),
+  // A parcel without a sensor is no row of the card: with a filter it does not count.
+  gone: soonKeep([["in_transit", 1, { number: "A", gone: true }]], []),
+};
+
+// On a dashboard: options person / include_unassigned / gifts, and the states changing.
+const ANNA = [["in_transit", 1, { owner: "person.anna" }],
+  ["pre_transit", 9, { owner: "person.ben" }]];
+const ALL = [["in_transit", 1, { owner: null }]];
+const at = (config, parcels, opts) =>
+  look(mount({ show: "soon", ...config }, soonHass(parcels, opts))).hidden;
+out.soonPerson = {
+  all: at({}, ANNA), anna: at({ person: "person.anna" }, ANNA),
+  ben: at({ person: "person.ben" }, ANNA),
+  unassigned: at({ person: "person.ben" }, ALL),
+  strict: at({ person: "person.ben", include_unassigned: false }, ALL),
+};
+const GIFT = [["in_transit", 1, { gift: true, number: "G" }], ["pre_transit", 9]];
+const GIFT_DONE = [["delivered", null, { gift: true, number: "G", closed: true }]];
+out.soonGifts = {
+  show: at({}, GIFT), hide: at({ gifts: "hide" }, GIFT),
+  others: at({ gifts: "hide_for_others" }, GIFT),
+  deliveredShow: at({}, GIFT_DONE, { delivered: ["G"] }),
+  deliveredHide: at({ gifts: "hide" }, GIFT_DONE, { delivered: ["G"] }),
+};
+// The gift is for the user, who is a gift viewer (gift_viewer names it as `hidden`), and its
+// sensor is missing or cannot be read: the card cannot tell that it has to hide it.
+const CardSet = vm.runInContext("Set", sandbox);  // the card's own `Set` (instanceof)
+const ownGift = (gifts, [state, days, more], opts = {}, hidden = ["G"]) => {
+  const m = mount({ show: "soon", gifts }, undefined, (card) => {
+    card._viewer = true; card._viewerUser = "u1"; card._hidden = new CardSet(hidden);
+    card._viewerGifts = new CardSet(["G"]);
+  }, { ...soonHass([[state, days, { gift: true, number: "G", ...more }], ["pre_transit", 9]], opts),
+       user: { id: "u1" } });
+  return look(m).hidden;
+};
+const DONE_OPTS = { delivered: ["G"] };
+out.soonOwnGift = {};
+for (const gifts of ["show", "hide_for_others", "hide"]) {
+  out.soonOwnGift[gifts] = {
+    missing: ownGift(gifts, ["in_transit", 1, { gone: true }]),
+    unavailable: ownGift(gifts, ["unavailable", null, {}]),
+    // As Home Assistant restores it: no attributes of the integration, or only some.
+    restored: ownGift(gifts, ["unavailable", null, { number: null, listed: "G" }]),
+    noGiftFlag: ownGift(gifts, ["unavailable", null, { gift: undefined, listedGift: true }]),
+    readable: ownGift(gifts, ["in_transit", 1, {}]),
+    delivered: ownGift(gifts, ["delivered", null, { gone: true, closed: true }], DONE_OPTS),
+  };
+}
+// The viewer of somebody else's gift still has it counted while its sensor can be read.
+out.soonOtherGift = ownGift("hide_for_others", ["in_transit", 1, {}], {}, []);
+// A plain parcel that cannot be read keeps the card, whatever `gifts` says.
+out.soonPlainUnreadable = [
+  at({ gifts: "hide_for_others" }, [["unavailable", null]]),
+  at({ gifts: "hide" }, [["unavailable", null]]),
+];
+const moving = mount({ show: "soon" }, soonHass([["pre_transit", 3]]));
+out.soonAtStart = look(moving);
+moving.card.hass = soonHass([["pre_transit", 2]]);  // midnight: the sensor counts down
+out.soonNextDay = look(moving);
+moving.card.hass = soonHass([["pre_transit", 12]]);  // postponed
+out.soonPostponed = look(moving);
+moving.card.preview = true;
+out.soonPreview = look(moving);
 console.log(JSON.stringify(out));
 """
 
-MODES = ["always", "active", "today", "today_possible"]
+MODES = ["always", "active", "today", "today_possible", "soon"]
 NOTE = "Ausgeblendet, solange nichts ansteht (show: {})"
 
 
@@ -200,12 +328,12 @@ HIDE = ["card-visibility-changed", False, True, True]
 SHOW = ["card-visibility-changed", True, True, True]
 
 
-def test_show_option_has_four_values_and_falls_back_to_always(card):
+def test_show_option_has_five_values_and_falls_back_to_always(card):
     assert card["modes"] == MODES
     assert card["mode"] == {
         "none": "always", "empty": "always", "always": "always", "active": "active",
         "today": "today", "todayPossible": "today_possible", "upper": "today_possible",
-        "unknown": "always", "bool": "always", "nothing": "always",
+        "soon": "soon", "unknown": "always", "bool": "always", "nothing": "always",
     }
 
 
@@ -287,6 +415,87 @@ def test_open_add_form_keeps_the_card(card):
 def test_config_change_on_a_built_card_takes_effect(card):
     assert card["configChanged"] == {"hidden": False, "note": None, "events": [HIDE, SHOW]}
     assert card["configChangedBack"]["hidden"] is True
+
+
+def test_soon_starts_two_days_before_the_delivery_day(card):
+    """-5, 0, 1, 2 | 3, 166 | no day known."""
+    days = card["soonDays"]
+    for state in ("pre_transit", "unknown"):
+        assert days[state] == [True] * 4 + [False, False] + [False], state
+    for state in ("in_transit", "at_delivery_depot", "exception"):
+        assert days[state] == [True] * 4 + [False, False] + [True], state
+    # In delivery is today, ready for pickup is there: whatever the estimate says.
+    for state in ("out_for_delivery", "awaiting_pickup"):
+        assert days[state] == [True] * 7, state
+
+
+def test_soon_counts_the_first_day_of_a_span(card):
+    soon = card["soon"]
+    assert (soon["spanFrom2"], soon["spanFrom3"], soon["spanRunning"]) == (True, False, True)
+
+
+def test_soon_needs_one_parcel_that_counts(card):
+    soon = card["soon"]
+    assert soon["oneOfMany"] is True
+    for case in ("nothing", "noneOfMany", "closed"):
+        assert soon[case] is False, case
+
+
+def test_soon_shows_what_was_delivered_today(card):
+    assert card["soon"]["deliveredToday"] is True
+    assert card["decision"]["soon"]["delivered"] is True
+
+
+def test_soon_stays_visible_when_a_source_cannot_be_read(card):
+    soon = card["soon"]
+    for case in ("noActive", "oldActive", "noToday", "parcelGone", "parcelUnavailable",
+                 "noDaysAttribute"):
+        assert soon[case] is True, case
+    decision = card["decision"]["soon"]
+    for case in ("noActiveSensor", "noTodaySensor", "noSensors", "oldTodaySensor",
+                 "unavailable", "unknown", "noHass", "noStates"):
+        assert decision[case] is True, case
+    assert decision["nothing"] is False  # no list, but the sensor says 0
+
+
+def test_soon_counts_only_the_parcels_of_the_card(card):
+    assert card["soonKeep"] == {
+        "mine": True, "other": False, "none": False, "delivered": True,
+        "deliveredOther": False, "gone": False,
+    }
+    hidden = card["soonPerson"]
+    assert hidden == {
+        "all": False, "anna": False, "ben": True, "unassigned": False, "strict": True,
+    }
+
+
+def test_soon_is_not_triggered_by_hidden_gifts(card):
+    assert card["soonGifts"] == {
+        "show": False, "hide": True, "others": True, "deliveredShow": False,
+        "deliveredHide": True,
+    }
+
+
+def test_soon_is_not_triggered_by_a_gift_without_a_readable_sensor(card):
+    """A hidden gift must not show the card, even if the card cannot see that it is one."""
+    unreadable = ("missing", "unavailable", "restored", "noGiftFlag", "delivered")
+    for gifts in ("hide_for_others", "hide"):
+        hidden = card["soonOwnGift"][gifts]
+        for case in (*unreadable, "readable"):
+            assert hidden[case] is True, (gifts, case)
+    # Without hidden gifts an unreadable parcel keeps the card, a gift too.
+    assert set(card["soonOwnGift"]["show"].values()) == {False}
+    assert card["soonOtherGift"] is False
+    assert card["soonPlainUnreadable"] == [False, False]
+
+
+def test_soon_follows_the_sensors_on_the_dashboard(card):
+    assert card["soonAtStart"] == {"hidden": True, "note": None, "events": [HIDE]}
+    assert card["soonNextDay"] == {"hidden": False, "note": None, "events": [HIDE, SHOW]}
+    assert card["soonPostponed"] == {"hidden": True, "note": None, "events": [HIDE, SHOW, HIDE]}
+    assert card["soonPreview"] == {
+        "hidden": False, "note": NOTE.format("soon"), "events": [HIDE, SHOW, HIDE, SHOW],
+    }
 
 
 def test_source_names_the_sensor_and_has_the_note_line():

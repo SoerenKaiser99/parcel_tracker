@@ -248,6 +248,7 @@ Legt fest, wann die Karte überhaupt auf dem Dashboard steht – z. B. auf der S
 | `active` | solange ein Paket noch nicht zugestellt ist (`sensor.pakete_unterwegs` größer 0) |
 | `today` | wenn heute sicher etwas kommt oder heute schon etwas zugestellt wurde |
 | `today_possible` | wie `today`, zusätzlich wenn ein Paket heute möglich ist (Lieferspanne schließt heute ein) |
+| `soon` | wenn ein Paket heute, morgen oder übermorgen kommen kann, ohne bekannten Liefertag unterwegs ist, in Zustellung oder abholbereit ist (auch mit späterem Termin) oder heute zugestellt wurde (seit v0.3.70) |
 
 Fehlt die Option oder steht dort ein anderer Wert (Groß- und Kleinschreibung ist egal), gilt `always`.
 
@@ -272,6 +273,13 @@ Fehlt die Option oder steht dort ein anderer Wert (Groß- und Kleinschreibung is
     show: today_possible
     ```
 
+=== "soon"
+
+    ```yaml
+    type: custom:parcel-tracker-card
+    show: soon
+    ```
+
 === "always"
 
     ```yaml
@@ -284,7 +292,20 @@ Gut zu wissen:
 - Eine ausgeblendete Karte hinterlässt keine Lücke, weder in der Mauerwerk- noch in der Abschnitte-Ansicht.
 - Im Bearbeitungsmodus des Dashboards und in der Vorschau des Karten-Editors bleibt sie sichtbar und zeigt die Zeile „Ausgeblendet, solange nichts ansteht (show: …)“.
 - Solange die Eingabe über den Plus-Knopf offen ist, verschwindet die Karte nicht.
-- Fehlt ein Sensor, den die Option braucht (Integration älter als v0.3.11), bleibt die Karte sichtbar.
+- Fehlt ein Zählsensor, den die Option braucht (Integration älter als v0.3.11), bleibt die Karte sichtbar.
+
+#### `soon` – erst kurz vor der Lieferung
+
+Mit `show: soon` (seit v0.3.70) hält eine Bestellung, die erst in zwei Wochen kommt, oder ein vorbestelltes Buch die Karte nicht mehr dauernd sichtbar. Du siehst die Karte, wenn mindestens eins davon zutrifft:
+
+- Ein Paket kann heute, morgen oder übermorgen kommen. Bei einer Lieferspanne zählt der erste Tag. Ein offenes Paket mit überschrittenem Termin zählt weiter.
+- Ein Paket ist unterwegs (auch im Zustelldepot oder mit Problem), und sein Liefertag ist nicht bekannt.
+- Ein Paket ist „In Zustellung“ oder „Abholbereit“, auch wenn ein späterer Termin dabeisteht.
+- Heute wurde etwas zugestellt.
+
+Nicht genug ist ein Paket, das nur bestellt oder angekündigt ist und keinen Liefertag hat. Auch ein Paket mit einem Liefertag in drei oder mehr Tagen zählt nicht, selbst wenn es schon unterwegs ist – außer es ist „In Zustellung“ oder „Abholbereit“. Beides erscheint auf der Karte, sobald sie aus einem anderen Grund sichtbar ist. Versendete und stornierte Pakete zählen nie, und `person`, `include_unassigned` und `gifts` wirken wie bei den anderen Werten.
+
+Ist der Sensor eines offenen Pakets nicht lesbar und zählt kein anderes Paket, bleibt die Karte sichtbar. Als nicht lesbar gilt auch ein Paketsensor, den du deaktiviert oder so umbenannt hast, dass seine Entität nicht mehr mit `sensor.paket_` beginnt. Filtert die Karte gerade nach `person` oder blendet sie Geschenke aus, zählt ein Paket ohne Sensor nicht mit. Ein Geschenk mit nicht lesbarem Sensor zählt nur mit `gifts: show`.
 
 ### `header` – die Kopfzeile
 
