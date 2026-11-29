@@ -6,11 +6,12 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 
 - **DHL:** Live-Status über die offizielle API mit eigenem, kostenlosem Key. Ohne Key kommen DHL-Pakete aus den DHL-Mails.
 - **DPD, GLS, Hermes, Hermes Einrichtungs Service (HES):** Live-Status über die öffentlichen Sendungsverfolgungen, ohne Zugangsdaten.
+- **Österreichische Post:** Live-Status über die öffentliche Sendungsabfrage, ohne Zugangsdaten.
 - **UPS:** Status aus UPS-Mails, live über die offizielle UPS-Track-API mit eigenem Entwicklerzugang (braucht ein UPS-Konto mit Abrechnung; mit Monatsbudget).
 - **17track (optional):** ergänzt Ort, Zeitfenster und Verlauf und verfolgt Paketdienste ohne eigene Anbindung, nur auf ausdrücklichen Wunsch.
 - **Länder:** Deutschland, Österreich und Schweiz (Postleitzahl und GLS-Abfrage passend zum Land).
 - **E-Mail-Import (optional):** liest ein eigenes Paket-Postfach per IMAP (eigener Ordner, Port und Verbindungsart wählbar, Abfrage-Intervall einstellbar) und legt Pakete aus den Mails an. Auf Wunsch löscht er erkannte Mails nach einer einstellbaren Zahl von Tagen.
-- **Absender im Mail-Import:** Amazon, DHL, DHL Express, DHL eCommerce, DPD (Deutschland, Österreich), GLS (Deutschland, Österreich), Hermes, Hermes Einrichtungs Service (HES), UPS, eBay, AliExpress, Eventim (nur Postversand) und Galaxus (Versandmail, als Paketname).
+- **Absender im Mail-Import:** Amazon, DHL, DHL Express, DHL eCommerce, DPD (Deutschland, Österreich), GLS (Deutschland, Österreich), Hermes, Hermes Einrichtungs Service (HES), Österreichische Post, UPS, eBay, AliExpress, Eventim (nur Postversand) und Galaxus (Versandmail, als Paketname).
 - **Weitergeleitete Mails:** von Hand weitergeleitete Mails, Apples „E-Mail-Adresse verbergen“ und Mails per HTTP-Aufruf (z. B. aus n8n oder Node-RED).
 - **Zusammenführen:** Bestellung (Amazon, eBay, AliExpress) und das Paket des Paketdienstes werden zu einem Eintrag. Bestellungen ohne Zustellmail schließen sich von selbst. Amazon-Bestellungen in mehreren Kartons werden nach Artikeln aufgeteilt, der noch offene Rest bleibt ein eigener Eintrag.
 - **Karte** `custom:parcel-tracker-card`: Pakete hinzufügen, umbenennen, als erhalten markieren und löschen, Verlauf, Sendungs- und Bestellnummer, Symbole „Sendung verfolgen“ und „Bestellung“.
@@ -18,12 +19,12 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 - **Geschenkmodus:** neue Pakete heißen „Geschenk · …“ und verbergen Name, Links und Mail-Titel. Nur festgelegte Personen sehen auf der Karte, was drin ist. Pakete lassen sich auch einzeln als Geschenk kennzeichnen. Mit `gift_for` bleibt ein Geschenk vor den Personen verborgen, für die es ist.
 - **Personen zuordnen (optional):** die Integration erkennt an den Kopfzeilen der Mail, wem ein Paket gehört (Plus-Adresse, Alias oder eigene Adresse). Die Karte filtert mit `person` und lässt den Besitzer wählen, Meldungen gehen nur an dessen Ziele.
 - **Namen ausblenden:** alle Pakete heißen nur nach dem Paketdienst und den letzten Stellen der Nummer.
-- **Benachrichtigungen (optional):** für jeden Status von „Bestellt“ bis „Storniert“ wählbar (voreingestellt: in Zustellung, abholbereit, zugestellt, storniert), an Benachrichtigungs-Entitäten und klassische Dienste. Dazu ein Blueprint für eigene Texte.
+- **Benachrichtigungen (optional):** für jeden Status von „Bestellt“ bis „Storniert“ wählbar und für „Kommt gleich“ (voreingestellt: in Zustellung, kommt gleich, abholbereit, zugestellt, storniert), an Benachrichtigungs-Entitäten und klassische Dienste. Dazu ein Blueprint für eigene Texte.
 - **Sensoren:** `sensor.paket_<nummer>` pro Paket, `sensor.pakete_heute` und vier Zählsensoren (unterwegs, möglich, zugestellt heute, abholbereit).
 - **Kalender:** `calendar.pakete` mit den erwarteten Zustellterminen.
 - **Schalter:** `switch.paket_tracker_geschenkmodus` für den Geschenkmodus.
-- **Dienste:** `add_parcel`, `remove_parcel`, `rename_parcel`, `mark_delivered`, `refresh`, `track_17track`, `set_gift` und `set_owner`.
-- **Event und Auslöser:** das Event `parcel_tracker_status_changed`, das Event `parcel_tracker_parcel_added` für neue Pakete und neun Auslöser im Automations-Editor ohne YAML.
+- **Dienste:** `add_parcel`, `remove_parcel`, `rename_parcel`, `mark_delivered`, `refresh`, `track_17track`, `set_gift`, `set_owner` und `set_tracking_number`.
+- **Event und Auslöser:** das Event `parcel_tracker_status_changed`, das Event `parcel_tracker_parcel_added` für neue Pakete und elf Auslöser im Automations-Editor ohne YAML.
 - **Einfuhrabgaben (Zoll):** Betrag und Barzahlung aus der DHL-Mail am Zustelltag auf der Karte und in der Benachrichtigung.
 - **Versendete Pakete:** ein DHL-Einlieferungsbeleg legt ein Paket als versendet an (Schild „Versendet“, `outgoing`), außerhalb aller Zähler, mit einer Meldung bei Zustellung.
 - **Mehrere Bestellungen in einem Paket:** stehen auf der Karte als eine Zeile, mit „Erhalten“ fürs ganze Paket.
@@ -35,6 +36,14 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 - **Doku und Demo:** eine Doku-Seite mit Rezepten und eine Demo-Karte mit erfundenen Paketen.
 
 ## Versionen
+
+### v0.3.69 (2026-11-29)
+
+- **Österreichische Post:** Live-Status über die öffentliche Sendungsabfrage (nur die Nummer, kein Konto), dazu die Mails der Post, auch „Ihr Paket ist da!“ mit Abholort und letztem Abholtag. Danke an blizzard7987. ([PR #100](https://github.com/SoerenKaiser99/parcel_tracker/pull/100))
+- **Sendungsnummer von Hand eintragen:** In einer Bestellung steht „Sendungsnummer: eintragen“ (bei Amazon nur, wenn der Händler selbst verschickt oder ein Amazon-Paket allein wartet). Gibt es das Paket schon, führt die Karte es nach einer Rückfrage mit der Bestellung zusammen. Eine eingetippte Nummer lässt sich ändern und entfernen, solange keine Mail sie bestätigt hat. Neuer Dienst `set_tracking_number`. Danke an benep. ([PR #95](https://github.com/SoerenKaiser99/parcel_tracker/pull/95))
+- **„Kommt gleich“:** Die DHL-Mail „wird gleich zugestellt“ setzt ihr Zeitfenster und kann eine eigene Meldung auslösen, höchstens einmal am Tag pro Paket (Event `parcel_tracker_arriving_soon`, Auslöser, Blueprint). Das Status-Event trägt das Feld `repeat`, wenn der Status schon gemeldet war; Blueprint und Auslöser lassen solche Wiederholungen aus. Danke an benep. ([PR #94](https://github.com/SoerenKaiser99/parcel_tracker/pull/94))
+- **Amazon öfter zusammengeführt:** Der Tag des Paketdienstes darf bis zu zwei Tage vor oder einen Tag nach Amazons Tag liegen; eine Bestellung mit genau passendem Tag geht vor. Marken aus vier Buchstaben zählen, wenn der Händler selbst verschickt. Eine Mail, die nur über die Marke passt, findet keine Bestellung mehr, die Amazon selbst verschickt. Danke an benep. ([PR #93](https://github.com/SoerenKaiser99/parcel_tracker/pull/93))
+- **DHL:** JJD-Nummern mit bis zu 24 Ziffern werden in Mails erkannt. ([Issue #98](https://github.com/SoerenKaiser99/parcel_tracker/issues/98))
 
 ### v0.3.68 (2026-11-24)
 
