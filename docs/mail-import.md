@@ -414,8 +414,18 @@ Verschickst du selbst ein Paket, schickt dir DHL einen Einlieferungsbeleg. Auch 
 - Mails von `dhl.de`, in deren Betreff „Einlieferungsbeleg“ steht, auch weitergeleitet („WG:“, „Fwd:“).
 - Der Beleg der **Zustellkraft** (an der Haustür abgegeben) ist mit einer echten Mail geprüft. Belege aus der **Filiale oder dem Shop** und von der **Packstation** erkennt der Import am selben Muster, mit echten Mails geprüft ist das noch nicht.
 - Das Paket bekommt den Status „unterwegs“, als Zeit gilt der Abgabezeitpunkt aus dem Beleg.
-- Kennt die Integration die Nummer schon (etwa aus der Abfrage bei DHL), wird dieses Paket zu einem versendeten. Zurück zu „empfangen“ wird es nie.
+- Kennt die Integration die Nummer schon (etwa aus der Abfrage bei DHL), wird dieses Paket zu einem versendeten. Keine Mail macht es wieder zu einem erwarteten. Hast du die Richtung von Hand festgelegt (siehe unten), ändert auch der Beleg sie nicht.
 - Wie bei jeder Mail bestimmt die Zuordnung der Mail, wem das Paket gehört, siehe [Pakete Personen zuordnen](#pakete-personen-zuordnen).
+
+**Von Hand, bei jedem Paketdienst**
+
+Für Pakete ohne Beleg (Hermes, DPD, GLS, UPS …) oder ohne Mail-Import trägst du ein versendetes Paket selbst ein:
+
+- Auf der Karte beim [Hinzufügen](karte.md#paket-hinzufugen) unter **Richtung** „Habe ich verschickt“ wählen, oder über den Dienst `parcel_tracker.add_parcel` mit `outgoing: true` (siehe [Dienste](sensoren.md#parcel_trackeradd_parcel)).
+- Ein Paket, das schon in der Liste steht, machst du in der aufgeklappten Zeile mit „Als versendet markieren“ zu einem versendeten, mit „Als erwartet markieren“ wieder zu einem erwarteten (Dienst `parcel_tracker.set_outgoing`). Das löst keine Meldung aus. Diese Wahl gilt: Keine spätere Mail, auch kein Einlieferungsbeleg, dreht sie wieder um.
+- Bestellungen (Amazon, eBay, AliExpress, Eventim) und Geschenke lassen sich nicht als versendet markieren.
+
+Ein so eingetragenes Paket verhält sich genau wie eins aus einem Beleg.
 
 **Wie ein versendetes Paket sich verhält**
 

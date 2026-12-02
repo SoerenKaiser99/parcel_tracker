@@ -15,6 +15,10 @@ add_parcel:
     owner:
       selector:
         text:
+    outgoing:
+      default: false
+      selector:
+        boolean:
 remove_parcel:
   fields:
     number:
@@ -50,6 +54,16 @@ set_tracking_number:
       selector:
         select:
           options: ["auto", "dhl", "dpd", "gls", "hermes", "hes", "ups"]
+set_outgoing:
+  fields:
+    number:
+      required: true
+      selector:
+        text:
+    outgoing:
+      required: true
+      selector:
+        boolean:
 refresh:
   fields:
     number:

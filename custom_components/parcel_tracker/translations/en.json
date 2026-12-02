@@ -253,6 +253,7 @@
     "gift_owner_not_allowed": {"message": "Only someone who may see gifts can change who a gift belongs to."},
     "gift_tracking_not_allowed": {"message": "Only someone who may see gifts can add a tracking number to a gift."},
     "gift_outgoing": {"message": "A sent parcel cannot be a gift."},
+    "outgoing_order": {"message": "A shop order cannot be marked as sent."},
     "owner_unknown": {"message": "This person is not set up in Paket Tracker."},
     "gift_target": {"message": "Give either a tracking number or choose all open parcels."},
     "gift_for_unknown": {"message": "Choose existing persons for gift_for."},
@@ -359,7 +360,8 @@
         "number": {"name": "Tracking number", "description": "As printed, spaces allowed."},
         "carrier": {"name": "Carrier", "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service), post_at (Österreichische Post), ups or other (via 17track, needs a 17track API key)."},
         "name": {"name": "Name", "description": "Optional label."},
-        "owner": {"name": "Owner", "description": "Optional: the person the parcel belongs to (a person set up under Persons, such as person.anna, or all for everybody)."}
+        "owner": {"name": "Owner", "description": "Optional: the person the parcel belongs to (a person set up under Persons, such as person.anna, or all for everybody)."},
+        "outgoing": {"name": "Sent by me", "description": "On: you sent this parcel yourself. It counts in no counter and is not in the calendar; only its arrival at the recipient is notified."}
       }
     },
     "remove_parcel": {
@@ -387,6 +389,14 @@
         "number": {"name": "Order", "description": "Number of the order (as in the attribute number)."},
         "tracking_number": {"name": "Tracking number", "description": "The carrier's tracking number. Empty: takes a number typed in away again."},
         "carrier": {"name": "Carrier", "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service) or ups."}
+      }
+    },
+    "set_outgoing": {
+      "name": "Set direction",
+      "description": "Mark a parcel as sent by you or as expected by you. Changes no status and sends no notification; a mail never changes a direction set this way. Not for shop orders and gifts.",
+      "fields": {
+        "number": {"name": "Tracking number", "description": "Parcel to change."},
+        "outgoing": {"name": "Sent by me", "description": "On: you sent the parcel. Off: it comes to you."}
       }
     },
     "refresh": {

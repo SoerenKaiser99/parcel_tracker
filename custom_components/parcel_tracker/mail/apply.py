@@ -207,7 +207,8 @@ def _forward(parcel: Parcel, update: MailUpdate, now: datetime) -> bool:
     Nothing at all for a parcel the user marked as received: the hand mark wins.
     """
     changed = False
-    if update.outgoing and not parcel.outgoing:
+    # (the direction the user chose by hand wins: ``Parcel.outgoing_manual``)
+    if update.outgoing and not parcel.outgoing and not parcel.outgoing_manual:
         parcel.outgoing = True
         # (a parcel somebody sent is no gift for anybody)
         parcel.gift = False

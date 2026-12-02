@@ -319,9 +319,13 @@ class Parcel:
     customs_amount: float | None = None
     customs_currency: str | None = None
     customs_cash: bool = False
-    # The user sent this parcel (a mail with the receipt of the handover): it does not come
-    # to them. One-way, persisted; a parcel stored by an older version is no outgoing one.
+    # The user sent this parcel (a mail with the receipt of the handover, ``add_parcel``
+    # with ``outgoing``, or ``set_outgoing``): it does not come to them. Persisted; a parcel
+    # stored by an older version is no outgoing one. A mail only ever sets it; the user
+    # turns it both ways (``set_outgoing``), and then ``outgoing_manual`` is True: no mail
+    # changes the direction any more. False in older stores.
     outgoing: bool = False
+    outgoing_manual: bool = False
     # A sent parcel's arrival (delivered or ready for pickup) was told: it is pushed at
     # most once, also after a step back of the carrier. Persisted; False in older stores.
     arrival_told: bool = False
@@ -439,6 +443,7 @@ class Parcel:
             "customs_currency": self.customs_currency,
             "customs_cash": self.customs_cash,
             "outgoing": self.outgoing,
+            "outgoing_manual": self.outgoing_manual,
             "arrival_told": self.arrival_told,
             "soon_until": _iso(self.soon_until),
             "tracking_typed_at": _iso(self.tracking_typed_at),
@@ -503,6 +508,7 @@ class Parcel:
             ),
             customs_cash=data.get("customs_cash") is True,
             outgoing=data.get("outgoing") is True,
+            outgoing_manual=data.get("outgoing_manual") is True,
             arrival_told=data.get("arrival_told") is True,
             soon_until=_dt(data.get("soon_until")),
             tracking_typed_at=_dt(data.get("tracking_typed_at")),

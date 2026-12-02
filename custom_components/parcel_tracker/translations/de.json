@@ -253,6 +253,7 @@
     "gift_owner_not_allowed": {"message": "Nur wer Geschenke sehen darf, kann ändern, wem ein Geschenk gehört."},
     "gift_tracking_not_allowed": {"message": "Nur wer Geschenke sehen darf, kann bei einem Geschenk eine Sendungsnummer eintragen."},
     "gift_outgoing": {"message": "Ein versendetes Paket kann kein Geschenk sein."},
+    "outgoing_order": {"message": "Eine Bestellung lässt sich nicht als versendet markieren."},
     "owner_unknown": {"message": "Diese Person ist im Paket Tracker nicht eingerichtet."},
     "gift_target": {"message": "Gib entweder eine Sendungsnummer an oder wähle alle offenen Pakete."},
     "gift_for_unknown": {"message": "Wähle bei gift_for vorhandene Personen."},
@@ -359,7 +360,8 @@
         "number": {"name": "Sendungsnummer", "description": "Wie aufgedruckt, Leerzeichen erlaubt."},
         "carrier": {"name": "Carrier", "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service), post_at (Österreichische Post), ups oder other (über 17track, braucht einen 17track-API-Key)."},
         "name": {"name": "Name", "description": "Optionale Bezeichnung."},
-        "owner": {"name": "Besitzer", "description": "Optional: die Person, der das Paket gehört (eine unter Personen eingerichtete Person wie person.anna oder all für alle)."}
+        "owner": {"name": "Besitzer", "description": "Optional: die Person, der das Paket gehört (eine unter Personen eingerichtete Person wie person.anna oder all für alle)."},
+        "outgoing": {"name": "Von mir verschickt", "description": "An: Du hast dieses Paket selbst verschickt. Es zählt in keinem Zähler und steht nicht im Kalender; gemeldet wird nur die Ankunft beim Empfänger."}
       }
     },
     "remove_parcel": {
@@ -387,6 +389,14 @@
         "number": {"name": "Bestellung", "description": "Nummer der Bestellung (wie im Attribut number)."},
         "tracking_number": {"name": "Sendungsnummer", "description": "Die Sendungsnummer des Paketdienstes. Leer: eine eingetippte Nummer wieder entfernen."},
         "carrier": {"name": "Carrier", "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service) oder ups."}
+      }
+    },
+    "set_outgoing": {
+      "name": "Richtung festlegen",
+      "description": "Ein Paket als von dir verschickt oder als von dir erwartet markieren. Ändert keinen Status und schickt keine Benachrichtigung; eine Mail ändert eine so festgelegte Richtung nie. Nicht für Bestellungen und Geschenke.",
+      "fields": {
+        "number": {"name": "Sendungsnummer", "description": "Zu änderndes Paket."},
+        "outgoing": {"name": "Von mir verschickt", "description": "An: Du hast das Paket verschickt. Aus: Es kommt zu dir."}
       }
     },
     "refresh": {

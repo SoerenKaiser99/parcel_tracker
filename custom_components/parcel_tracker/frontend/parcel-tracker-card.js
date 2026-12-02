@@ -160,6 +160,7 @@ const SERVICE_ERRORS = {
   gift_target: "Gib entweder eine Sendungsnummer an oder wähle alle offenen Pakete.",
   gift_owner_not_allowed: "Nur wer Geschenke sehen darf, kann ändern, wem ein Geschenk gehört.",
   gift_outgoing: "Ein versendetes Paket kann kein Geschenk sein.",
+  outgoing_order: "Eine Bestellung lässt sich nicht als versendet markieren.",
   owner_unknown: "Diese Person ist im Paket Tracker nicht eingerichtet.",
   not_an_order: "Eine Sendungsnummer lässt sich nur bei einer Bestellung eintragen.",
   has_tracking: "Die Sendungsnummer dieser Bestellung kam per Mail oder mit einem zusammengeführten Paket und lässt sich nicht ändern.",
@@ -212,6 +213,19 @@ const isGift = (a) => a.gift === true && !isOutgoing(a);
 
 // The badge beside a sent parcel's status: the look of "möglich", read as text.
 const outgoingBadge = (a) => (isOutgoing(a) ? `<span class="badge possible sent">Versendet</span>` : "");
+
+// The direction of a parcel is turned by hand (set_outgoing): "Als versendet markieren" on a
+// parcel that comes, "Als erwartet markieren" on a sent one. Not for a shop order (it comes
+// to the user) and not for a gift (a gift is never sent); the integration refuses both.
+const OUT_MARK = "Als versendet markieren";
+const IN_MARK = "Als erwartet markieren";
+const canTurn = (a) => !SHOPS.includes(a.carrier) && a.gift !== true;
+
+// The add form's choice of the direction: "in" sends nothing (as before), "out" sends
+// `outgoing: true` to add_parcel.
+const DIR_LABEL = "Richtung";
+const DIR_IN = "Erwarte ich";
+const DIR_OUT = "Habe ich verschickt";
 
 // The question when the mode is switched on: open parcels are those the service would mark
 // (set_gift with open_parcels: everything neither delivered nor cancelled) and that are not a gift yet.
@@ -668,7 +682,8 @@ function soonDelivered(hass, list, gifts) {
 // integration's sensors; a count that cannot be read (an integration from before v0.3.11
 // has no sensor.pakete_unterwegs) keeps the card visible rather than hiding it for good.
 // With the card option `person` (`keep`: the numbers the card shows) only those parcels count.
-function shouldShow(mode, hass, keep = null, gifts = "show") {
+// With `outgoing` (option show_outgoing) `show: active` counts the sent parcels on their way too.
+function shouldShow(mode, hass, keep = null, gifts = "show", outgoing = false) {
   if (mode === "always" || !SHOW_MODES.includes(mode)) return true;
   const states = hass && hass.states ? hass.states : {};
   const mine = (list, n) => (keep ? keptCount(list, keep, n) : n);
@@ -676,6 +691,7 @@ function shouldShow(mode, hass, keep = null, gifts = "show") {
   if (mode === "active") {
     const active = states[ACTIVE_ENTITY];
     counts = [active ? readCount(mine((active.attributes || {}).parcels, active.state)) : null];
+    if (outgoing) counts.push(sentOnTheWay(hass, keep));
   } else if (mode === "soon") {
     const today = states[TODAY_ENTITY];
     const a = today && today.attributes ? today.attributes : {};
@@ -690,6 +706,20 @@ function shouldShow(mode, hass, keep = null, gifts = "show") {
     if (mode === "today_possible") counts.push(readCount(mine(a.possible, a.possible_count)));
   }
   return counts.some((n) => n === null) || counts.some((n) => n > 0);
+}
+
+// Card option show_outgoing (with `show: active`): the card stays while a parcel the user
+// sent is not delivered yet (or cancelled). sensor.pakete_unterwegs counts no sent parcel,
+// so their own sensors tell. `true` (also the text "true") turns it on; anything else is off.
+function outgoingShown(config) {
+  const value = config ? config.show_outgoing : undefined;
+  return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
+}
+
+// How many sent parcels are on their way (only those the card shows, see `keep`).
+function sentOnTheWay(hass, keep) {
+  return parcelStates(hass).filter((st) => isOutgoing(st.attributes) && !isClosed(st.state)
+    && (!keep || keep.has(st.attributes.number))).length;
 }
 
 // The one line a hidden card shows while the dashboard is edited.
@@ -814,6 +844,7 @@ class ParcelTrackerCard extends HTMLElement {
     this._mode = addFormMode(this._config);
     this._header = headerShown(this._config);
     this._show = showMode(this._config);
+    this._showOutgoing = outgoingShown(this._config);
     this._filter = ownerFilter(this._config);
     this._gifts = giftsMode(this._config);
     // Open or closed is kept per card and across renders, not stored anywhere.
@@ -873,7 +904,7 @@ class ParcelTrackerCard extends HTMLElement {
   // hui-card then takes the card out of the layout, so no gap stays in masonry and
   // sections views. While hidden the card still gets `hass` and shows itself again.
   _syncVisibility() {
-    const wanted = shouldShow(this._show, this._hass, this._keep(), this._gifts);
+    const wanted = shouldShow(this._show, this._hass, this._keep(), this._gifts, this._showOutgoing);
     const editing = this._preview === true || this._editMode === true;
     // An open add form is being typed into: the card stays until it is closed. So does
     // a card that still shows the note about the parcel just added.
@@ -1257,6 +1288,10 @@ class ParcelTrackerCard extends HTMLElement {
             <label for="own">${OWNER_LABEL}:</label>
             <select id="own"></select>
           </div>
+          <div class="ownrow">
+            <label for="dir">${DIR_LABEL}:</label>
+            <select id="dir"><option value="in">${DIR_IN}</option><option value="out">${DIR_OUT}</option></select>
+          </div>
           <div class="row">
             <input id="nm" placeholder="Name (optional), z. B. Druckerpatronen">
             <button id="add">Hinzufügen</button>
@@ -1400,13 +1435,14 @@ class ParcelTrackerCard extends HTMLElement {
     const before = new Set(this._parcels().map((st) => st.attributes.number));
     // Without persons set up in the integration nothing is said about an owner (as before).
     const owner = ownerPersons(this._hass).length && $("own").value ? $("own").value : null;
+    const outgoing = $("dir").value === "out";
     try {
       await this._hass.callService("parcel_tracker", "add_parcel", {
         number, carrier, ...($("nm").value.trim() ? { name: $("nm").value.trim() } : {}),
-        ...(owner ? { owner } : {}),
+        ...(owner ? { owner } : {}), ...(outgoing ? { outgoing: true } : {}),
       }, undefined, false);
       this._setError("");
-      $("num").value = ""; $("nm").value = ""; $("car").value = "auto";
+      $("num").value = ""; $("nm").value = ""; $("car").value = "auto"; $("dir").value = "in";
       this._ownTouched = false;
       this._syncOwnerSelect();
       if (this._formOpen) {
@@ -1739,7 +1775,9 @@ class ParcelTrackerCard extends HTMLElement {
     if (isGift(a) && !this._seesGift(a)) return received ? `<div class="actions">${received}</div>` : "";
     const mark = markable
       ? `<button type="button" data-a="gift-mark" data-number="${n}" title="${GIFT_MARK_TITLE}">${GIFT_MARK}</button>` : "";
-    return `<div class="actions">${received}<button type="button" data-a="rename" data-number="${n}">Umbenennen</button>${mark}<button type="button" data-a="remove" data-number="${n}">Löschen</button></div>`;
+    const turn = canTurn(a)
+      ? `<button type="button" data-a="direction" data-number="${n}">${isOutgoing(a) ? IN_MARK : OUT_MARK}</button>` : "";
+    return `<div class="actions">${received}<button type="button" data-a="rename" data-number="${n}">Umbenennen</button>${mark}${turn}<button type="button" data-a="remove" data-number="${n}">Löschen</button></div>`;
   }
 
   // "Sendungsnummer: eintragen" below an order's numbers; a tap turns the line into a field
@@ -2023,6 +2061,15 @@ class ParcelTrackerCard extends HTMLElement {
       if (await this._call("mark_delivered", { number: num })) {
         // The buttons are gone now: put the focus on the parcel's row.
         askReceived(false, "toggle");
+      }
+    });
+    // One tap, nothing to confirm: the other button takes it back. Nothing is told by it.
+    on("direction", async () => {
+      this._renaming.delete(num); this._confirming.delete(num);
+      this._receiving.delete(num); this._giftMarking.delete(num);
+      if (await this._call("set_outgoing", { number: num, outgoing: !isOutgoing(a) })) {
+        this._pendingFocus = { number: num, a: "direction" };
+        this._renderList();
       }
     });
     on("gift", async () => {

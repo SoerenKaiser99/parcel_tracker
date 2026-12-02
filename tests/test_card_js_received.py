@@ -141,7 +141,9 @@ def _actions(html: str) -> list[str]:
 @pytest.mark.parametrize("state", ["transit", "pickup", "unknown", "problem"])
 def test_every_parcel_that_is_not_delivered_has_the_button(card, state):
     assert BUTTON in card["html"][state]
-    assert _actions(card["html"][state]) == ["Erhalten", "Umbenennen", "Löschen"]
+    assert _actions(card["html"][state]) == [
+        "Erhalten", "Umbenennen", "Als versendet markieren", "Löschen",
+    ]
 
 
 def test_order_of_the_actions_the_button_first(card):
@@ -154,7 +156,7 @@ def test_order_of_the_actions_the_button_first(card):
 def test_a_delivered_parcel_has_no_button(card):
     for state in ("delivered", "manual"):
         assert 'data-a="received"' not in card["html"][state]
-        assert _actions(card["html"][state]) == ["Umbenennen", "Löschen"]
+        assert _actions(card["html"][state]) == ["Umbenennen", "Als versendet markieren", "Löschen"]
     assert card["can"] == {
         "transit": True, "delivered": False, "assumed": True, "assumedOpenAgain": True,
     }

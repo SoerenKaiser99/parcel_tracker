@@ -341,7 +341,9 @@ def _mark(number: str) -> list:
 # ----- the button "Geschenk" -------------------------------------------------------------
 def test_the_button_stands_in_an_opened_parcel_that_is_no_gift(card):
     html = card["open"][P1]
-    assert _actions(html) == ["Erhalten", "Umbenennen", "Geschenk", "Löschen"]
+    assert _actions(html) == [
+        "Erhalten", "Umbenennen", "Geschenk", "Als versendet markieren", "Löschen",
+    ]
     assert re.search(r'<button type="button" data-a="gift-mark" data-number="' + P1
                      + r'" title="Als Geschenk kennzeichnen">Geschenk</button>', html)
     # The service marks delivered and cancelled parcels as well.
@@ -375,7 +377,9 @@ def test_others_are_asked_first_because_they_cannot_take_it_back(card):
     assert ask["calls"] == 0
     assert 'role="group" aria-label="Geschenk bestätigen"' in ask["html"]
     assert _actions(ask["html"]) == ["Abbrechen", "Wirklich als Geschenk verbergen?"]
-    assert _actions(ask["cancelled"]) == ["Erhalten", "Umbenennen", "Geschenk", "Löschen"]
+    assert _actions(ask["cancelled"]) == [
+        "Erhalten", "Umbenennen", "Geschenk", "Als versendet markieren", "Löschen",
+    ]
     assert ask["confirmed"]["calls"] == [_mark(P1)]
     assert 'aria-expanded="false"' in ask["confirmed"]["html"]
 

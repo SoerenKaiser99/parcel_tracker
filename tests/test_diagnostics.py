@@ -437,6 +437,7 @@ async def test_diagnostics_parcels(hass, hass_storage, freezer):
         "track17_next_at": None,
         "has_track17_result": False,
         "outgoing": False,
+        "outgoing_manual": False,
         "arrival_told": False,
         "soon_until": None,
     }
