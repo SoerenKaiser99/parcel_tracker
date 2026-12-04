@@ -27,7 +27,8 @@ from custom_components.parcel_tracker.models import ParcelStatus
 
 NUMBER = "09999999999911"
 DE_URL = f"{DPD_ENTRY_URL}?action=12&parcelno={NUMBER}"
-FORWARD_URL = f"https://my.dpd.de/myparcels/forwarding.aspx?parcelno={NUMBER}&alpha3=AUT"
+# (query sorted: aioresponses compares a redirect target unnormalised)
+FORWARD_URL = f"https://my.dpd.de/myparcels/forwarding.aspx?alpha3=AUT&parcelno={NUMBER}"
 
 
 def _entry(stamp, value, name, text, depot=None, kind=None):
@@ -95,7 +96,9 @@ def test_shop_and_unknown_names():
     shop = parse_dpd_at(_parcel(_entry("20261124120000", 6, "IN_PICKUP_SHOP", "Im Paketshop")))
     assert shop.status is ParcelStatus.AWAITING_PICKUP
     odd = parse_dpd_at(_parcel(_entry("20261124120000", 3, "SOMETHING_NEW", "Neu")))
-    assert odd.status is ParcelStatus.AT_DELIVERY_DEPOT  # by its value
+    assert odd.status is ParcelStatus.UNKNOWN  # an unknown name is never guessed from its value
+    nameless = parse_dpd_at(_parcel(_entry("20261124120000", 3, None, "Neu")))
+    assert nameless.status is ParcelStatus.AT_DELIVERY_DEPOT  # no name: by its value
 
 
 def test_no_scans_and_bad_shapes():
@@ -126,30 +129,88 @@ async def test_german_parcel_falls_back_to_the_german_page():
             await DpdCarrier("at").fetch(NUMBER, None)
 
 
-async def test_german_page_forwarding_to_austria_asks_mydpd_at(monkeypatch):
+def _mock_forwarding(m):
+    """my.dpd.de redirects to its "go to DPD Austria" page, as it does live."""
+    m.get(DE_URL, status=302, headers={"Location": FORWARD_URL})
+    m.get(FORWARD_URL, status=200, body="<html>DPD Austria</html>")
+
+
+async def test_german_page_forwarding_to_austria_asks_mydpd_at():
     assert forwarded_to_austria(FORWARD_URL)
     assert not forwarded_to_austria(DE_URL)
-
-    async def forwarded(self, number):
-        raise _ForwardedToAustria(number)
-
-    monkeypatch.setattr(DpdCarrier, "_fetch_de", forwarded)
     with aioresponses() as m:
+        _mock_forwarding(m)
         _mock_at(m, payload={"state": "success", "data": [ANNOUNCED]})
         r = await DpdCarrier().fetch(NUMBER, None)
     assert r.status is ParcelStatus.PRE_TRANSIT
 
 
+async def test_real_redirect_is_detected_as_forwarding():
+    with aioresponses() as m:
+        _mock_forwarding(m)
+        with pytest.raises(_ForwardedToAustria):
+            await DpdCarrier()._fetch_de(NUMBER)
+
+
+async def test_forwarded_parcel_refused_by_mydpd_at_stays_not_found_for_german_users():
+    # As before mydpd.at was asked: quiet "not found", no growing backoff, no repair.
+    with aioresponses() as m:
+        _mock_forwarding(m)
+        _mock_at(m, status=403)
+        with pytest.raises(NotFound):
+            await DpdCarrier().fetch(NUMBER, None)
+
+
+async def test_rate_limit_from_mydpd_at_is_kept_for_german_users():
+    from custom_components.parcel_tracker.carriers.base import RateLimited
+
+    with aioresponses() as m:
+        _mock_forwarding(m)
+        m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": "60"})
+        with pytest.raises(RateLimited):
+            await DpdCarrier().fetch(NUMBER, None)
+
+
+async def test_blocked_mydpd_at_still_asks_the_german_page():
+    # Austrian users: a block at mydpd.at must not hide what my.dpd.de knows.
+    with aioresponses() as m:
+        _mock_at(m, status=403)
+        m.get(DE_URL, status=200, body="<html>kein Paket</html>")
+        with pytest.raises(NotFound):
+            await DpdCarrier("at").fetch(NUMBER, None)
+        assert ("GET", aiohttp.client.URL(DE_URL)) in m.requests
+
+
+async def test_blocked_mydpd_at_and_forwarding_keeps_the_block_error():
+    with aioresponses() as m:
+        _mock_at(m, status=403)
+        _mock_forwarding(m)
+        with pytest.raises(CarrierUnavailable, match="403"):
+            await DpdCarrier("at").fetch(NUMBER, None)
+        [_] = m.requests[("POST", aiohttp.client.URL(DPD_AT_SEARCH_URL))]  # asked only once
+
+
+async def test_forwarding_after_mydpd_at_said_not_found_is_not_found():
+    with aioresponses() as m:
+        _mock_at(m, payload={"state": "success", "data": []})
+        _mock_forwarding(m)
+        with pytest.raises(NotFound):
+            await DpdCarrier("at").fetch(NUMBER, None)
+        [_] = m.requests[("POST", aiohttp.client.URL(DPD_AT_SEARCH_URL))]
+
+
 async def test_bot_protection_is_unavailable_not_unknown():
-    for kwargs in ({"status": 403}, {"status": 200, "body": "<html>challenge</html>"}):
+    from custom_components.parcel_tracker.carriers.dpd_at import fetch_dpd_at
+
+    for kwargs in (
+        {"status": 403},
+        {"status": 200, "body": "<html>challenge</html>"},
+        {"payload": {"state": "error"}},
+    ):
         with aioresponses() as m:
             _mock_at(m, **kwargs)
             with pytest.raises(CarrierUnavailable):
-                await DpdCarrier("at").fetch(NUMBER, None)
-    with aioresponses() as m:
-        _mock_at(m, payload={"state": "error"})
-        with pytest.raises(CarrierUnavailable):
-            await DpdCarrier("at").fetch(NUMBER, None)
+                await fetch_dpd_at(NUMBER)
 
 
 async def test_failure_without_data_is_not_found_at_dpd_austria():
@@ -206,3 +267,75 @@ def test_collected_from_the_pickup_station_is_delivered():
         )
     )
     assert result.status is ParcelStatus.DELIVERED
+
+
+def _status(*entries):
+    return parse_dpd_at(_parcel(*entries)).status
+
+
+def test_collected_only_in_the_past_tense():
+    waiting = _entry(
+        "20261125121300", 6, "IN_PICKUP_SHOP", "Paket kann durch Empfänger abgeholt werden"
+    )
+    assert _status(waiting) is ParcelStatus.AWAITING_PICKUP
+    assert _status(_entry("20261125121300", 7, None, "Paket vom Empfänger abgeholt")) is (
+        ParcelStatus.DELIVERED
+    )
+
+
+def test_failed_delivery_is_a_problem_never_delivered():
+    failed = _entry("20261125121300", 5, "NOT_DELIVERED", "Zustellung nicht möglich")
+    assert _status(failed) is ParcelStatus.EXCEPTION
+    returned = _entry("20261125121300", 5, "RETURN_TO_SENDER", "Rücksendung an Versender")
+    assert _status(returned) is ParcelStatus.EXCEPTION
+    odd_text = _entry("20261125121300", 5, "SOMETHING_NEW", "Annahme verweigert")
+    assert _status(odd_text) is ParcelStatus.EXCEPTION
+
+
+def test_value_fallback_never_closes_a_parcel():
+    depot = _entry("20261124080000", 3, "IN_DEPOT", "Im Depot")
+    unknown = _entry("20261124120000", 5, "SOMETHING_NEW", "Neu")
+    assert _status(depot, unknown) is ParcelStatus.AT_DELIVERY_DEPOT  # the older scan decides
+    assert _status(_entry("20261124120000", 5, None, "Neu")) is ParcelStatus.UNKNOWN
+
+
+def test_on_the_way_to_the_shop_is_not_awaiting_pickup():
+    assert _status(_entry("20261124120000", 2, "ON_THE_WAY_TO_SHOP", "Unterwegs")) is (
+        ParcelStatus.IN_TRANSIT
+    )
+    assert _status(_entry("20261124120000", 6, "PICKUP_SHOP_REDIRECTED", "Umgeleitet")) is (
+        ParcelStatus.IN_TRANSIT
+    )
+
+
+def test_same_second_scans_take_the_later_stage():
+    for order in ((4, 5), (5, 4)):
+        entries = {
+            4: _entry("20261124120000", 4, "IN_DELIVERY", "In Zustellung"),
+            5: _entry("20261124120000", 5, "DELIVERED", "Zugestellt"),
+        }
+        assert _status(*(entries[i] for i in order)) is ParcelStatus.DELIVERED
+
+
+def test_depot_object_gives_its_city_not_its_repr():
+    depot = [{"city": "Leopoldsdorf", "country": "AT"}]
+    result = parse_dpd_at(_parcel(_entry("20261124120000", 3, "IN_DEPOT", "Im Depot", depot)))
+    assert result.location == "Leopoldsdorf"
+    assert (
+        parse_dpd_at(_parcel(_entry("20261124120000", 3, "IN_DEPOT", "x", [{}]))).location is None
+    )
+
+
+async def test_parcel_number_formatting_is_ignored():
+    from custom_components.parcel_tracker.carriers.dpd_at import fetch_dpd_at
+
+    spaced = dict(DELIVERED, parcelno="0999 9999 9999 11")
+    with aioresponses() as m:
+        _mock_at(m, payload={"state": "success", "data": [spaced]})
+        r = await fetch_dpd_at(NUMBER)
+    assert r.status is ParcelStatus.DELIVERED
+
+
+def test_collected_by_name_without_the_text():
+    picked = _entry("20261125145400", 7, "PICKUP_STATION_PICKED", "")
+    assert _status(picked) is ParcelStatus.DELIVERED

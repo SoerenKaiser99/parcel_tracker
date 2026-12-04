@@ -719,7 +719,6 @@ def test_docs_say_honestly_what_works_in_austria_and_switzerland():
         "Mit echten Paketen ist das noch nicht getestet",
         "Für die Schweiz bleibt die GLS-Abfrage auf der deutschen Variante",
         "Noch nicht",
-        "DPD-Live-Abfrage für Österreich",
         "DPD Schweiz",
         "Österreichische Post",
         "Schweizerische Post",

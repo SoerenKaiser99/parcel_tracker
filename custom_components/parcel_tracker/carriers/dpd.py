@@ -129,15 +129,29 @@ class DpdCarrier(Carrier):
         return Match.POSSIBLE if len(number) == 14 and number.isdigit() else Match.NO
 
     async def fetch(self, number: str, postcode: str | None) -> TrackingResult:
+        at_error: CarrierUnavailable | None = None
         if self._country == "at":
             try:
                 return await fetch_dpd_at(number)
             except NotFound:
                 pass  # a German parcel: the German page knows it
+            except CarrierUnavailable as err:
+                # mydpd.at refused (bot protection, outage): the German page still knows
+                # many parcels, as it did before mydpd.at was asked at all.
+                at_error = err
         try:
             return await self._fetch_de(number)
         except _ForwardedToAustria:
-            return await fetch_dpd_at(number)
+            if at_error is not None:
+                raise at_error from None  # only mydpd.at knows it, and it refused
+            if self._country == "at":
+                raise NotFound(number) from None  # mydpd.at already said it does not know it
+            try:
+                return await fetch_dpd_at(number)
+            except CarrierUnavailable:
+                # As before mydpd.at was asked: the forwarding page counts as "not found"
+                # (quiet, asked again later), not as a broken DPD lookup.
+                raise NotFound(number) from None
 
     async def _fetch_de(self, number: str) -> TrackingResult:
         headers = {"User-Agent": _UA, "Accept-Language": "de-DE,de;q=0.9"}

@@ -38,7 +38,7 @@ _HEADERS = {
 }
 
 # lifecycle state names (value 0..5 seen live: ORDER_DATA, ON_THE_WAY, IN_DEPOT, IN_DELIVERY,
-# DELIVERED). Names with SHOP/PICKUP mean the parcel waits to be picked up.
+# DELIVERED).
 _STATUS = {
     "ORDER_DATA": ParcelStatus.PRE_TRANSIT,
     "PICKED_UP": ParcelStatus.IN_TRANSIT,
@@ -47,13 +47,37 @@ _STATUS = {
     "IN_DELIVERY": ParcelStatus.OUT_FOR_DELIVERY,
     "DELIVERED": ParcelStatus.DELIVERED,
 }
+# Only for an entry without a name. Never "delivered": a closed parcel is no longer asked,
+# so that must come from a known name or text.
 _BY_VALUE = {
     0: ParcelStatus.PRE_TRANSIT,
     1: ParcelStatus.IN_TRANSIT,
     2: ParcelStatus.IN_TRANSIT,
     3: ParcelStatus.AT_DELIVERY_DEPOT,
     4: ParcelStatus.OUT_FOR_DELIVERY,
-    5: ParcelStatus.DELIVERED,
+}
+# Names that mean trouble (failed delivery, return, refusal, damage, loss).
+_PROBLEM_NAMES = ("NOT_DELIVERED", "UNDELIVER", "RETURN", "FAILED", "REFUS", "DAMAGE", "LOST")
+_PROBLEM_TEXT = re.compile(
+    r"Zustellung nicht möglich|nicht zustellbar|Annahme verweigert|Rücksendung|"
+    r"zurück an (?:den )?(?:Absender|Versender)",
+    re.I,
+)
+# On the way to a shop or station, not there yet.
+_ON_THE_WAY = ("WAY", "ROUTE", "TRANSIT", "REDIRECT", "FORWARD", "TO_")
+# "Paket durch Empfänger abgeholt" (past): collected from a Pickup shop or station. Not
+# "Paket kann durch Empfänger abgeholt werden" (future: it waits there).
+_COLLECTED = re.compile(
+    r"(?:durch|vom|von)\s+(?:dem\s+)?Empf[aä]nger\s+abgeholt(?!\s+werden)", re.I
+)
+_STAGE = {
+    ParcelStatus.PRE_TRANSIT: 0,
+    ParcelStatus.IN_TRANSIT: 1,
+    ParcelStatus.AT_DELIVERY_DEPOT: 2,
+    ParcelStatus.OUT_FOR_DELIVERY: 3,
+    ParcelStatus.EXCEPTION: 4,
+    ParcelStatus.AWAITING_PICKUP: 4,
+    ParcelStatus.DELIVERED: 5,
 }
 
 
@@ -65,21 +89,40 @@ def _stamp(value: Any) -> datetime | None:
         return None
 
 
-# "Paket durch Empfänger abgeholt": collected from a Pickup shop or station - delivered,
-# although the state name still carries PICKUP.
-_COLLECTED = re.compile(r"(?:durch|vom|von)\s+(?:dem\s+)?Empf[aä]nger\s+abgeholt", re.I)
-
-
 def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
+    """Status of one scan; None if neither name nor text says (an older scan decides)."""
     name = str(state.get("name") or "").upper()
+    text = str(state.get("text") or "")
     if name in _STATUS:
         return _STATUS[name]
-    if _COLLECTED.search(str(state.get("text") or "")) or "COLLECTED" in name:
-        return ParcelStatus.DELIVERED
+    if any(word in name for word in _PROBLEM_NAMES) or _PROBLEM_TEXT.search(text):
+        return ParcelStatus.EXCEPTION
     if "SHOP" in name or "PICKUP" in name:
+        if _COLLECTED.search(text) or "COLLECTED" in name or "PICKED" in name:
+            return ParcelStatus.DELIVERED
+        if any(word in name for word in _ON_THE_WAY):
+            return (
+                ParcelStatus.OUT_FOR_DELIVERY if "DELIVERY" in name else ParcelStatus.IN_TRANSIT
+            )
         return ParcelStatus.AWAITING_PICKUP
+    if _COLLECTED.search(text):
+        return ParcelStatus.DELIVERED
+    if name:
+        return None  # an unknown name: never guessed from its number
     value = state.get("value")
     return _BY_VALUE.get(value) if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _place(depot: Any) -> str | None:
+    """The depot's place: a plain text, or the city / name of a depot object."""
+    first = depot[0] if isinstance(depot, list) and depot else None
+    if isinstance(first, str):
+        return first.strip() or None
+    if isinstance(first, dict):
+        value = first.get("city") or first.get("name")
+        if isinstance(value, str):
+            return value.strip() or None
+    return None
 
 
 def _predict(predict: Any) -> tuple[date | None, datetime | None, datetime | None]:
@@ -111,25 +154,28 @@ def parse_dpd_at(parcel: dict[str, Any]) -> TrackingResult:
     entries = lifecycle.get("entries") or []
     if not isinstance(entries, list):
         raise ParseError("DPD AT: entries is no list")
-    scans: list[tuple[datetime, ParcelStatus | None, str, str | None]] = []
-    for entry in entries:
+    scans: list[tuple[datetime, ParcelStatus | None, str, str | None, int]] = []
+    for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or not isinstance(entry.get("state"), dict):
             continue
         state = entry["state"]
         stamp = _stamp(state.get("datetime") or entry.get("datetime"))
         if stamp is None:
             continue
-        depot = entry.get("depotData")
-        place = str(depot[0]) if isinstance(depot, list) and depot and depot[0] else None
+        place = _place(entry.get("depotData"))
         text = plain_text(str(state.get("text") or state.get("name") or "")).strip()
-        scans.append((stamp, _entry_status(state), text, place))
+        scans.append((stamp, _entry_status(state), text, place, index))
     if not scans:
         raise NotFound("DPD AT knows no scans of this parcel")
-    scans.sort(key=lambda scan: scan[0], reverse=True)
-    status = next((s for _, s, _, _ in scans if s is not None), ParcelStatus.UNKNOWN)
+    # Newest first; scans of the same second by stage ("delivered" after "in delivery"), then
+    # by their place in the list.
+    scans.sort(key=lambda scan: (scan[0], _STAGE.get(scan[1], -1), scan[4]), reverse=True)
+    status = next((s for _, s, _, _, _ in scans if s is not None), ParcelStatus.UNKNOWN)
     day, start, end = _predict(lifecycle.get("predict"))
     open_parcel = status not in (ParcelStatus.DELIVERED, ParcelStatus.AWAITING_PICKUP)
-    events = [TrackingEvent(timestamp=t, text=x, location=p) for t, _, x, p in scans][:MAX_EVENTS]
+    events = [TrackingEvent(timestamp=t, text=x, location=p) for t, _, x, p, _ in scans][
+        :MAX_EVENTS
+    ]
     info = lifecycle.get("state_info")
     return TrackingResult(
         status=status,
@@ -137,14 +183,19 @@ def parse_dpd_at(parcel: dict[str, Any]) -> TrackingResult:
         eta_date=day if open_parcel else None,
         eta_from=start if open_parcel else None,
         eta_to=end if open_parcel else None,
-        location=next((p for _, _, _, p in scans if p), None),
+        location=next((p for _, _, _, p, _ in scans if p), None),
         pickup_point=None,
         pickup_until=None,
         delivered_at=next(
-            (t for t, s, _, _ in scans if s is ParcelStatus.DELIVERED), None
+            (t for t, s, _, _, _ in scans if s is ParcelStatus.DELIVERED), None
         ) if status is ParcelStatus.DELIVERED else None,
         events=events,
     )
+
+
+def _same(parcelno: Any, number: str) -> bool:
+    """The answer's number, ignoring spaces, dashes and case."""
+    return re.sub(r"[\s-]", "", str(parcelno or "")).upper() == re.sub(r"[\s-]", "", number).upper()
 
 
 async def fetch_dpd_at(number: str) -> TrackingResult:
@@ -171,7 +222,8 @@ async def fetch_dpd_at(number: str) -> TrackingResult:
         raise CarrierUnavailable("DPD AT refused the search")
     data = body.get("data")
     parcel = next(
-        (p for p in data or [] if isinstance(p, dict) and p.get("parcelno") == number), None
+        (p for p in data or [] if isinstance(p, dict) and _same(p.get("parcelno"), number)),
+        None,
     ) if isinstance(data, list) else None
     if parcel is None:
         raise NotFound(number)

@@ -247,8 +247,9 @@ Die Integration ist für Deutschland gebaut. Die Einstellung **Land** ist die Gr
 - Jede andere Meldung (an DPD übergeben, im Depot, „wird morgen zugestellt“ ohne Zeitfenster im Betreff, nicht zugestellt) setzt keinen Status.
 - Gelesen werden nur die Sätze von `no_reply@dpd.at`. Mails anderer Absender bei dpd.at legen das Paket nur an.
 - Live-Status über die öffentliche Paketsuche von mydpd.at: Mit Land Österreich fragt die DPD-Abfrage zuerst dort, kennt mydpd.at die Nummer nicht, die deutsche Seite. Leitet die deutsche Seite ein Paket nach Österreich weiter, fragt sie ebenfalls mydpd.at. Hin geht nur die Paketnummer, kein Konto; gelesen werden nur Status, Verlauf und Zustellzeitfenster, nie Absender oder Empfänger.
-- Die Abfrage ist eine einfache Anfrage mit der Kennung der Integration, ohne Sitzung und ohne Browser-Nachbau. Lehnt mydpd.at sie ab (der Dienst hat einen Bot-Schutz), gilt DPD als „nicht erreichbar“, nicht als „nicht gefunden“; der Status kommt dann weiter aus den Mails.
-- „Paket durch Empfänger abgeholt“ (Pickup Paketshop oder Paketstation) gilt als zugestellt.
+- Die Abfrage ist eine einfache Anfrage mit der Kennung der Integration, ohne Sitzung und ohne Browser-Nachbau. Lehnt mydpd.at sie ab (der Dienst hat einen Bot-Schutz), fragt die DPD-Abfrage trotzdem die deutsche Seite. Leitet auch die nach Österreich weiter, gilt DPD als „nicht erreichbar“, nicht als „nicht gefunden“; der Status kommt dann weiter aus den Mails. Ohne Land Österreich gilt ein weitergeleitetes Paket, das mydpd.at nicht beantwortet, wie früher als „nicht gefunden“ und wird später wieder gefragt.
+- „Paket durch Empfänger abgeholt“ (Pickup Paketshop oder Paketstation) gilt als zugestellt, „Paket kann durch Empfänger abgeholt werden“ als abholbereit. „Auf dem Weg in den Paketshop“ reicht für abholbereit nicht.
+- Nicht zugestellt, Rücksendung oder Annahme verweigert ergibt „Problem“. Eine unbekannte Meldung setzt keinen Status (der vorige bleibt); als zugestellt gilt ein Paket nur nach einer bekannten Meldung.
 - Ein per Mail als zugestellt gemeldetes Paket wird nicht mehr abgefragt und bleibt zugestellt.
 - Den Abstellort übernimmt der Import nie.
 
@@ -263,7 +264,7 @@ Die Integration ist für Deutschland gebaut. Die Einstellung **Land** ist die Gr
 
 **Noch nicht:**
 
-- DPD-Live-Abfrage für Österreich, DPD Schweiz,
+- DPD Schweiz,
 - Schweizerische Post als eigener Paketdienst (bis dahin über „Andere (über 17track)“),
 - „Automatisch“ erkennt andere ausländische Nummernformate nicht automatisch,
 - Mails aus der Schweiz kennt der Mail-Import noch nicht.
