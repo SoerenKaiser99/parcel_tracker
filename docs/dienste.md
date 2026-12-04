@@ -246,8 +246,9 @@ Die Integration ist für Deutschland gebaut. Die Einstellung **Land** ist die Gr
 - „Abholbereit“ zeigt es nur, wenn die Mail einen Pickup Paketshop bzw. eine Abholstation nennt und das Paket dort liegt („hinterlegt“, „zugestellt“, „abholbereit“, „bereit“). „Auf dem Weg in den Paketshop“ oder „umgeleitet“ reicht nicht.
 - Jede andere Meldung (an DPD übergeben, im Depot, „wird morgen zugestellt“ ohne Zeitfenster im Betreff, nicht zugestellt) setzt keinen Status.
 - Gelesen werden nur die Sätze von `no_reply@dpd.at`. Mails anderer Absender bei dpd.at legen das Paket nur an.
-- Der Status kommt bei DPD Österreich derzeit nur aus diesen Mails. Die DPD-Abfrage bleibt die deutsche Seite.
-- mydpd.at hat zwar eine eigene offene Abfrage. Sie antwortet aber in einem anderen Format als die deutsche Seite und ließ sich nur mit einer ungültigen Nummer prüfen. Ohne echte Antwort wird daraus keine Abfrage gebaut.
+- Live-Status über die öffentliche Paketsuche von mydpd.at: Mit Land Österreich fragt die DPD-Abfrage zuerst dort, kennt mydpd.at die Nummer nicht, die deutsche Seite. Leitet die deutsche Seite ein Paket nach Österreich weiter, fragt sie ebenfalls mydpd.at. Hin geht nur die Paketnummer, kein Konto; gelesen werden nur Status, Verlauf und Zustellzeitfenster, nie Absender oder Empfänger.
+- Die Abfrage ist eine einfache Anfrage mit der Kennung der Integration, ohne Sitzung und ohne Browser-Nachbau. Lehnt mydpd.at sie ab (der Dienst hat einen Bot-Schutz), gilt DPD als „nicht erreichbar“, nicht als „nicht gefunden“; der Status kommt dann weiter aus den Mails.
+- „Paket durch Empfänger abgeholt“ (Pickup Paketshop oder Paketstation) gilt als zugestellt.
 - Ein per Mail als zugestellt gemeldetes Paket wird nicht mehr abgefragt und bleibt zugestellt.
 - Den Abstellort übernimmt der Import nie.
 

@@ -875,10 +875,10 @@ def test_docs_say_what_is_read_from_austria():
         "`no_reply@dpd.at`",
         "„Ein DPD Paket für dich“",
         "„Neuigkeiten zu deinem Paket“",
-        "derzeit nur aus diesen Mails",
         "mydpd.at",
-        "anderen Format",
-        "ungültigen Nummer",
+        "öffentliche Paketsuche von mydpd.at",
+        "nicht als „nicht gefunden“",
+        "Paket durch Empfänger abgeholt",
         "`CQ…DE`",
         "ohne Liefertag",
     ))
