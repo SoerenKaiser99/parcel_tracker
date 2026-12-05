@@ -4,13 +4,19 @@ The answers follow two live lookups of 2026-11-24 (lifecycle only; numbers inven
 """
 
 from datetime import datetime
+from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
 from aioresponses import aioresponses
 
 from custom_components.parcel_tracker.carriers import build_carriers
-from custom_components.parcel_tracker.carriers.base import CarrierUnavailable, NotFound, ParseError
+from custom_components.parcel_tracker.carriers.base import (
+    CarrierUnavailable,
+    NotFound,
+    ParseError,
+    RateLimited,
+)
 from custom_components.parcel_tracker.carriers.dpd import (
     DPD_ENTRY_URL,
     DpdCarrier,
@@ -162,13 +168,37 @@ async def test_forwarded_parcel_refused_by_mydpd_at_stays_not_found_for_german_u
 
 
 async def test_rate_limit_from_mydpd_at_is_kept_for_german_users():
-    from custom_components.parcel_tracker.carriers.base import RateLimited
 
     with aioresponses() as m:
         _mock_forwarding(m)
         m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": "60"})
         with pytest.raises(RateLimited):
             await DpdCarrier().fetch(NUMBER, None)
+
+
+async def test_austrian_rate_limit_allows_german_fallback_and_delays_austrian_requests(monkeypatch):
+    from custom_components.parcel_tracker.carriers import dpd
+
+    now = 100.0
+    monkeypatch.setattr(dpd, "monotonic", lambda: now)
+    carrier = DpdCarrier("at")
+    german_result = parse_dpd_at(ANNOUNCED)
+    fetch_de = AsyncMock(side_effect=[german_result, _ForwardedToAustria(NUMBER)])
+    monkeypatch.setattr(carrier, "_fetch_de", fetch_de)
+
+    with aioresponses() as m:
+        m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": "60"})
+        assert await carrier.fetch(NUMBER, None) is german_result
+
+        now += 20
+        with pytest.raises(RateLimited) as err:
+            await carrier.fetch(NUMBER, None)
+        assert err.value.retry_after == 40
+        assert len(m.requests[("POST", aiohttp.client.URL(DPD_AT_SEARCH_URL))]) == 1
+
+        now += 40
+        _mock_at(m, payload={"state": "success", "data": [DELIVERED]})
+        assert (await carrier.fetch(NUMBER, None)).status is ParcelStatus.DELIVERED
 
 
 async def test_blocked_mydpd_at_still_asks_the_german_page():
@@ -250,7 +280,6 @@ async def test_one_plain_request_without_start_page_or_browser_headers():
 
 async def test_rate_limit_keeps_retry_after():
     from custom_components.parcel_tracker.carriers import dpd_at
-    from custom_components.parcel_tracker.carriers.base import RateLimited
 
     with aioresponses() as m:
         m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": "300"})
