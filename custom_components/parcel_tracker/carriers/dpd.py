@@ -10,12 +10,15 @@ from __future__ import annotations
 import html as html_lib
 import re
 from datetime import date, datetime, time, timedelta
+from math import ceil
+from time import monotonic
 
 import aiohttp
 
 from ..const import MAX_EVENTS
 from ..models import ParcelStatus, TrackingEvent, TrackingResult
-from .base import BERLIN, Carrier, CarrierUnavailable, Match, NotFound, ParseError
+from .base import BERLIN, Carrier, CarrierUnavailable, Match, NotFound, ParseError, RateLimited
+from .dpd_at import fetch_dpd_at
 
 DPD_ENTRY_URL = "https://my.dpd.de/redirect.aspx"
 _UA = (
@@ -103,17 +106,71 @@ def parse_dpd(page: str, today: date) -> TrackingResult:
     )
 
 
+def forwarded_to_austria(url: str) -> bool:
+    """my.dpd.de's "go to DPD Austria" page ("forwarding.aspx?…&alpha3=AUT")."""
+    lower = url.lower()
+    return "forwarding.aspx" in lower and "alpha3=aut" in lower
+
+
+class _ForwardedToAustria(Exception):
+    """my.dpd.de only forwards this parcel to mydpd.at."""
+
+
 class DpdCarrier(Carrier):
-    """DPD Germany (public web tracking)."""
+    """DPD Germany (public web tracking); Austrian parcels via mydpd.at."""
 
     key = "dpd"
     name = "DPD"
+
+    def __init__(self, country: str | None = None) -> None:
+        # With country "at" mydpd.at is asked first.
+        self._country = (country or "").lower()
+        self._at_retry_at = 0.0
 
     @staticmethod
     def matches(number: str) -> Match:
         return Match.POSSIBLE if len(number) == 14 and number.isdigit() else Match.NO
 
     async def fetch(self, number: str, postcode: str | None) -> TrackingResult:
+        at_error: CarrierUnavailable | RateLimited | None = None
+        if self._country == "at":
+            try:
+                return await self._fetch_at(number)
+            except NotFound:
+                pass  # a German parcel: the German page knows it
+            except (CarrierUnavailable, RateLimited) as err:
+                # mydpd.at refused (bot protection, outage): the German page still knows
+                # many parcels, as it did before mydpd.at was asked at all.
+                at_error = err
+        try:
+            return await self._fetch_de(number)
+        except _ForwardedToAustria:
+            if at_error is not None:
+                raise at_error from None  # only mydpd.at knows it, and it refused
+            if self._country == "at":
+                raise NotFound(number) from None  # mydpd.at already said it does not know it
+            try:
+                return await self._fetch_at(number)
+            except CarrierUnavailable:
+                # As before mydpd.at was asked: the forwarding page counts as "not found"
+                # (quiet, asked again later), not as a broken DPD lookup.
+                raise NotFound(number) from None
+        except NotFound:
+            if isinstance(at_error, RateLimited):
+                raise at_error from None
+            raise
+
+    async def _fetch_at(self, number: str) -> TrackingResult:
+        remaining = ceil(self._at_retry_at - monotonic())
+        if remaining > 0:
+            raise RateLimited(remaining)
+        try:
+            return await fetch_dpd_at(number)
+        except RateLimited as err:
+            self._at_retry_at = max(self._at_retry_at, monotonic() + (err.retry_after or 3600))
+            raise
+
+    async def _fetch_de(self, number: str) -> TrackingResult:
         headers = {"User-Agent": _UA, "Accept-Language": "de-DE,de;q=0.9"}
         try:
             async with aiohttp.ClientSession(
@@ -124,6 +181,8 @@ class DpdCarrier(Carrier):
                 ) as resp:
                     if resp.status != 200:
                         raise CarrierUnavailable(f"DPD HTTP {resp.status}")
+                    if forwarded_to_austria(str(resp.url)):
+                        raise _ForwardedToAustria(number)
                     if "showerror" in str(resp.url).lower():
                         raise CarrierUnavailable("DPD returned its error page")
                     try:
