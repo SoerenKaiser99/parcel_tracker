@@ -368,3 +368,61 @@ async def test_parcel_number_formatting_is_ignored():
 def test_collected_by_name_without_the_text():
     picked = _entry("20261125145400", 7, "PICKUP_STATION_PICKED", "")
     assert _status(picked) is ParcelStatus.DELIVERED
+
+
+def test_negated_collected_is_never_delivered():
+    text = "Paket wurde nicht vom Empfänger abgeholt"
+    assert _status(_entry("20261125121300", 7, None, text)) is not ParcelStatus.DELIVERED
+    assert _status(_entry("20261125121300", 7, "SOMETHING_NEW", text)) is not (
+        ParcelStatus.DELIVERED
+    )
+    in_shop = _entry("20261125121300", 6, "IN_PICKUP_SHOP", text)
+    assert _status(in_shop) is ParcelStatus.AWAITING_PICKUP
+    named = _entry("20261125121300", 7, "PICKUP_NOT_COLLECTED", "Frist abgelaufen")
+    assert _status(named) is ParcelStatus.EXCEPTION
+
+
+def test_delivered_to_shop_is_awaiting_pickup():
+    shop = _entry("20261125121300", 6, "DELIVERED_TO_SHOP", "Im Paketshop")
+    assert _status(shop) is ParcelStatus.AWAITING_PICKUP
+    way = _entry("20261125121300", 6, "IN_DELIVERY_TO_SHOP", "Unterwegs zum Paketshop")
+    assert _status(way) is ParcelStatus.OUT_FOR_DELIVERY
+
+
+async def test_unknown_answer_shape_still_asks_the_german_page(monkeypatch):
+    from custom_components.parcel_tracker.carriers import dpd
+
+    async def broken(number):
+        raise ParseError("new format")
+
+    monkeypatch.setattr(dpd, "fetch_dpd_at", broken)
+    with aioresponses() as m:
+        m.get(DE_URL, status=200, body="<html>kein Paket</html>")
+        with pytest.raises(NotFound):
+            await DpdCarrier("at").fetch(NUMBER, None)
+        assert ("GET", aiohttp.client.URL(DE_URL)) in m.requests
+    with aioresponses() as m:
+        _mock_forwarding(m)
+        with pytest.raises(NotFound):  # German users: quiet, as before
+            await DpdCarrier().fetch(NUMBER, None)
+
+
+async def test_refusal_pauses_mydpd_at_but_not_the_german_page(monkeypatch):
+    from custom_components.parcel_tracker.carriers import dpd
+
+    now = 100.0
+    monkeypatch.setattr(dpd, "monotonic", lambda: now)
+    carrier = DpdCarrier("at")
+    german_result = parse_dpd_at(ANNOUNCED)
+    monkeypatch.setattr(carrier, "_fetch_de", AsyncMock(return_value=german_result))
+    url = ("POST", aiohttp.client.URL(DPD_AT_SEARCH_URL))
+    with aioresponses() as m:
+        _mock_at(m, status=403)
+        assert await carrier.fetch(NUMBER, None) is german_result
+        now += 60
+        assert await carrier.fetch(NUMBER, None) is german_result
+        assert len(m.requests[url]) == 1  # paused: mydpd.at not asked again
+        now += dpd._AT_PAUSE
+        _mock_at(m, payload={"state": "success", "data": [DELIVERED]})
+        assert (await carrier.fetch(NUMBER, None)).status is ParcelStatus.DELIVERED
+        assert len(m.requests[url]) == 2

@@ -6,9 +6,9 @@ the German page knows nothing about it. mydpd.at answers its own search without 
 parcel's ``lifecycle`` (status and scans).
 
 One plain request: the integration's own User-Agent, no session, no cookies, no browser
-headers. The site has a bot protection; if it refuses the request (403, 429, a page instead
-of JSON), the lookup is "unavailable", never "not found", and the mails of DPD Austria still
-tell the status.
+headers. The site has a bot protection; if it refuses the request (403, a page instead of
+JSON), the lookup is "unavailable", never "not found"; a 429 is "rate limited" with the
+site's Retry-After. The mails of DPD Austria still tell the status.
 
 Of the answer only the lifecycle is read. Sender and recipient fields are never touched.
 """
@@ -57,19 +57,31 @@ _BY_VALUE = {
     4: ParcelStatus.OUT_FOR_DELIVERY,
 }
 # Names that mean trouble (failed delivery, return, refusal, damage, loss).
-_PROBLEM_NAMES = ("NOT_DELIVERED", "UNDELIVER", "RETURN", "FAILED", "REFUS", "DAMAGE", "LOST")
+_PROBLEM_NAMES = (
+    "NOT_DELIVERED",
+    "NOT_COLLECTED",
+    "NOT_PICKED",
+    "UNDELIVER",
+    "RETURN",
+    "FAILED",
+    "REFUS",
+    "DAMAGE",
+    "LOST",
+)
 _PROBLEM_TEXT = re.compile(
     r"Zustellung nicht möglich|nicht zustellbar|Annahme verweigert|Rücksendung|"
     r"zurück an (?:den )?(?:Absender|Versender)",
     re.I,
 )
-# On the way to a shop or station, not there yet.
-_ON_THE_WAY = ("WAY", "ROUTE", "TRANSIT", "REDIRECT", "FORWARD", "TO_")
+# On the way to a shop or station, not there yet ("DELIVERED_TO_SHOP" is there).
+_ON_THE_WAY = ("ON_THE_WAY", "WAY_TO", "ROUTE", "TRANSIT", "REDIRECT", "FORWARD", "IN_DELIVERY")
 # "Paket durch Empfänger abgeholt" (past): collected from a Pickup shop or station. Not
-# "Paket kann durch Empfänger abgeholt werden" (future: it waits there).
+# "Paket kann durch Empfänger abgeholt werden" (future: it waits there), and never with a
+# "nicht" anywhere in the text ("Paket wurde nicht vom Empfänger abgeholt").
 _COLLECTED = re.compile(
-    r"(?:durch|vom|von)\s+(?:dem\s+)?Empf[aä]nger\s+abgeholt(?!\s+werden)", re.I
+    r"(?:durch|vom|von)\s+(?:dem\s+|den\s+)?Empf[aä]nger\s+abgeholt(?!\s+werden)", re.I
 )
+_NEGATION = re.compile(r"\b(?:nicht|kein|keine)\b", re.I)
 _STAGE = {
     ParcelStatus.PRE_TRANSIT: 0,
     ParcelStatus.IN_TRANSIT: 1,
@@ -89,6 +101,13 @@ def _stamp(value: Any) -> datetime | None:
         return None
 
 
+def _collected(name: str, text: str) -> bool:
+    """Picked up by the recipient: said in the past tense, never negated."""
+    if "NOT_" in name or _NEGATION.search(text):
+        return False
+    return bool(_COLLECTED.search(text)) or "COLLECTED" in name or "PICKED" in name
+
+
 def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
     """Status of one scan; None if neither name nor text says (an older scan decides)."""
     name = str(state.get("name") or "").upper()
@@ -97,15 +116,16 @@ def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
         return _STATUS[name]
     if any(word in name for word in _PROBLEM_NAMES) or _PROBLEM_TEXT.search(text):
         return ParcelStatus.EXCEPTION
+    collected = _collected(name, text)
     if "SHOP" in name or "PICKUP" in name:
-        if _COLLECTED.search(text) or "COLLECTED" in name or "PICKED" in name:
+        if collected:
             return ParcelStatus.DELIVERED
         if any(word in name for word in _ON_THE_WAY):
             return (
                 ParcelStatus.OUT_FOR_DELIVERY if "DELIVERY" in name else ParcelStatus.IN_TRANSIT
             )
         return ParcelStatus.AWAITING_PICKUP
-    if _COLLECTED.search(text):
+    if collected:
         return ParcelStatus.DELIVERED
     if name:
         return None  # an unknown name: never guessed from its number
