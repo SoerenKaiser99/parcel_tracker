@@ -146,6 +146,18 @@ def test_a_package_out_for_delivery_without_an_order_follows_the_carrier():
     assert (u.number, u.carrier, u.status) == (DHL, "dhl", ParcelStatus.OUT_FOR_DELIVERY)
 
 
+def test_a_package_delivered_is_delivered_for_its_order():
+    html = f'<html><body><a href="{LINK}{ALI_ORDER}">Track delivery</a></body></html>'
+    [u] = parse_mail(_ali(f"Package {DHL} has been delivered", "", html=html)).updates
+    assert (u.number, u.status) == (f"ALI{ALI_ORDER}", ParcelStatus.DELIVERED)
+    assert (u.tracking_ref, u.tracking_carrier) == (DHL, "dhl")
+
+
+def test_a_package_delivered_without_an_order_follows_the_carrier():
+    [u] = parse_mail(_ali(f"Package {DHL} has been delivered", "Hi Max Mustermann,")).updates
+    assert (u.number, u.carrier, u.status) == (DHL, "dhl", ParcelStatus.DELIVERED)
+
+
 @pytest.mark.parametrize(
     "subject",
     [f"Order {ALI_ORDER}: something new", f"Package {DHL} has news for you"],
