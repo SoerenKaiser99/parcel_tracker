@@ -1150,3 +1150,73 @@ def test_galaxus_and_dhl_mail_make_one_named_parcel(first):
     assert p.number == "00340999999999999901"
     # The first mail that names the parcel wins; both names say what it is.
     assert p.name == (GALAXUS_ITEM if first == "galaxus" else "digitec Galaxus Deutschland")
+
+
+def _html_msg(subject: str, html: str, from_: str) -> EmailMessage:
+    msg = _msg(subject, "Ihre Bestellung ist unterwegs.", from_)
+    msg.add_alternative(html, subtype="html")
+    return msg
+
+
+def test_generic_reads_the_number_from_a_shop_tracking_link():
+    # Thalia: the number is nowhere in the text, only in the link to the shop's tracking page
+    html = (
+        '<p>Geplanter Liefertermin</p><a href="https://www.thalia.de/sendungsverfolgung'
+        '?sendungsnummer=00340999999999999917&amp;plz=99999">Sendungsverfolgung</a>'
+    )
+    msg = _html_msg("Geplanter Liefertermin | Auftrag 9999999999", html, "Shop <info@example.org>")
+    assert [(u.carrier, u.number) for u in parse_generic(msg)] == [
+        ("dhl", "00340999999999999917")
+    ]
+
+
+def test_generic_reads_the_number_from_a_dpd_link_path():
+    html = (
+        '<a href="https://my.dpd.de/status/de_DE/parcel/09999999999901?utm_source=x">'
+        "Sendung verfolgen</a>"
+    )
+    msg = _html_msg("Dein Paket ist bald da", html, "Shop <info@example.org>")
+    assert [(u.carrier, u.number) for u in parse_generic(msg)] == [("dpd", "09999999999901")]
+
+
+def test_generic_takes_any_form_of_the_carrier_from_a_carrier_link():
+    # a link to the carrier's own page names the carrier: 14 digits at dpdgroup.com (Secrid),
+    # 12 digits at dhl.de, without any carrier name in the text
+    html = (
+        "<p>Sendungsnummer: siehe Link</p>"
+        '<a href="https://www.dpdgroup.com/nl/mydpd/my-parcels/search?parcelNumber=09999999999901">'
+        "Verfolgen</a>"
+        '<a href="https://go2app.dhl.de/app/verfolgen?piececode=999999999901">Verfolgen</a>'
+    )
+    msg = _html_msg("Ihre Bestellung ist auf dem Weg", html, "Shop <info@example.org>")
+    assert [(u.carrier, u.number) for u in parse_generic(msg)] == [
+        ("dpd", "09999999999901"),
+        ("dhl", "999999999901"),
+    ]
+
+
+def test_generic_link_numbers_keep_the_safety_rules():
+    html = (
+        # an order number under a key that names no tracking number
+        '<a href="https://shop.example.org/order?ordernumber=00340999999999999917">Bestellung</a>'
+        # 14 digits under a tracking key, but no DPD hint anywhere
+        '<a href="https://shop.example.org/track?trackingnumber=09999999999901">Verfolgen</a>'
+        # an SSCC whose check digit does not fit
+        '<a href="https://shop.example.org/track?sendungsnummer=00999999999999999990">x</a>'
+        # 12 digits under a tracking key, but not on a DHL page
+        '<a href="https://shop.example.org/track?piececode=999999999901">x</a>'
+        # a redirect of a mail service: not followed
+        '<a href="https://cdn.example.com/e/abc/09999999999901">Sendung verfolgen</a>'
+    )
+    msg = _html_msg("Versand", html, "Shop <info@example.org>")
+    assert parse_generic(msg) == []
+
+
+def test_generic_prefers_the_number_in_the_text_over_links():
+    msg = _html_msg(
+        "Versand",
+        'Sendungsnummer 00340999999999999917 <a href="https://shop.example.org/t'
+        '?sendungsnummer=00340999999999999924">x</a>',
+        "Shop <info@example.org>",
+    )
+    assert [u.number for u in parse_generic(msg)] == ["00340999999999999917"]

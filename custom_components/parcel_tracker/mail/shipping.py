@@ -19,6 +19,7 @@ from .base import (
     html_body_text,
     html_text,
     is_forwarded,
+    link_numbers,
     names_carrier,
     sender,
     sent_at,
@@ -687,7 +688,9 @@ def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
 
     Some shops write the number only into the HTML part and leave it out of (or turn it
     into a link in) the plain one (Shopify, issue #92): when the plain text names no
-    number, the text of the HTML part is read as well.
+    number, the text of the HTML part is read as well. When the text names none at all, the
+    links are read (``link_numbers``): Thalia writes the number only into the link to its
+    tracking page.
     """
     text = f"{subject(msg)}\n{body_text(msg)}"
     if not find_numbers(text, "labelled") and (html := html_body_text(msg)):
@@ -701,6 +704,10 @@ def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
         dpd = "labelled"
     else:
         dpd = None
+    numbers = find_numbers(text, dpd)
+    if not numbers:
+        # nothing in the text: the number may sit only in a tracking link (Thalia, rebuy)
+        numbers = link_numbers(msg, dpd)
     forwarded = is_forwarded(msg)
     named = domain in KNOWN_SENDER_DOMAINS and not forwarded
     title = company_name(display) if named and display else None
@@ -708,5 +715,5 @@ def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
         title = _galaxus_title(text)
     return [
         MailUpdate(number=number, carrier=carrier, status=None, sent_at=sent, title=title)
-        for carrier, number in find_numbers(text, dpd)
+        for carrier, number in numbers
     ]

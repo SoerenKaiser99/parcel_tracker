@@ -10,6 +10,7 @@ from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 
 from ..carriers.base import BERLIN
 from ..models import MORE_ITEMS, OrderItem, ParcelStatus
@@ -309,6 +310,75 @@ def part_links(part: EmailMessage) -> list[str]:
     except (AssertionError, ValueError):  # broken markup: what was read so far
         pass
     return parser.found
+
+
+# Some shops write the tracking number only into a link to their own (or the carrier's)
+# tracking page, as a query value: "thalia.de/sendungsverfolgung?sendungsnummer=00340…".
+# Only a value under a key that names a tracking number counts (whole key, any case).
+_LINK_NUMBER_KEY = re.compile(
+    r"sendungs-?(?:nummer|nr|id)|paket-?(?:nummer|nr)"
+    r"|tracking-?(?:number|nummer|nr|no|id|code)?|track(?:num|no|id)"
+    r"|piececode|idc|parcel-?(?:number|no|id)?|shipment-?(?:number|no|id)",
+    re.IGNORECASE,
+)
+# A link to a carrier's own tracking page names the carrier: there a number counts in the
+# forms that carrier's ``matches`` accepts, also the ones that are ambiguous on their own
+# (12 digits at DHL, 14 at DPD). GLS is left out: its links add a check digit (``gls.py``).
+_LINK_CARRIERS = (
+    (
+        "dhl",
+        ("dhl.de", "dhl.com", "deutschepost.de"),
+        re.compile(r"\d{12}|00340\d{15}|JJD\d{12,24}"),
+    ),
+    ("dpd", ("dpd.de", "dpd.com", "dpdgroup.com"), re.compile(r"\d{14}")),
+    ("hermes", ("myhermes.de", "hermesworld.com"), re.compile(r"\d{14}|H\d{19}")),
+    ("ups", ("ups.com",), re.compile(r"1Z[0-9A-Z]{16}")),
+)
+# DPD's tracking page carries the number in the path: my.dpd.de/status/…/parcel/<14 digits>
+_DPD_LINK_PATH = re.compile(r"/parcel/(\d{14})(?!\w)")
+
+
+def _link_carrier(host: str) -> tuple[str, re.Pattern[str]] | None:
+    for carrier, domains, form in _LINK_CARRIERS:
+        if any(host == domain or host.endswith(f".{domain}") for domain in domains):
+            return carrier, form
+    return None
+
+
+def link_numbers(msg: EmailMessage, dpd: DpdMode = None) -> list[tuple[str, str]]:
+    """Tracking numbers in the links of ``msg`` as (carrier, number), first link first.
+
+    A value under a tracking-number key (and the number in the path of a DPD link) counts:
+    - in a link to a carrier's tracking page, in any form that carrier uses;
+    - in any other link (a shop's own page) only as ``find_numbers`` takes it, so an SSCC
+      still needs its check digit and 14 digits a DPD hint (``dpd``).
+    Links are not followed.
+    """
+    found: list[tuple[str, str]] = []
+    for part in msg.walk():
+        if part.get_content_type() not in ("text/plain", "text/html"):
+            continue
+        for link in part_links(part):
+            try:
+                url = urlsplit(link.strip())
+                host = (url.hostname or "").lower()
+            except ValueError:
+                continue
+            values = [
+                value.strip()
+                for key, values in parse_qs(url.query).items()
+                if _LINK_NUMBER_KEY.fullmatch(key.strip())
+                for value in values
+            ]
+            if match := _DPD_LINK_PATH.search(url.path):
+                values.append(match.group(1))
+            known = _link_carrier(host)
+            for value in values:
+                if known and known[1].fullmatch(value):
+                    found.append((known[0], value))
+                else:
+                    found += find_numbers(f"Sendungsnummer: {value}", dpd)
+    return list(dict.fromkeys(found))
 
 
 def body_text(msg: EmailMessage) -> str:
