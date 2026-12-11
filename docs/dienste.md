@@ -100,7 +100,7 @@ Ein DHL-Paket, zu dem es weder eine Mail noch 17track-Daten gibt, zeigt ohne Key
 ## DPD
 
 - Abgefragt wird die öffentliche DPD-Sendungsverfolgung, nur mit der Sendungsnummer. Zugangsdaten brauchst du nicht.
-- DPD liefert den Status und die fünf Meilenstein-Termine, aber keinen Standort und kein Zeitfenster.
+- DPD liefert den Status und die fünf Meilenstein-Termine, aber keinen Standort und kein Zeitfenster. Mit Land Österreich kommen Verlauf, Depot und Zustellzeitfenster von mydpd.at (siehe [Österreich und Schweiz](#osterreich-und-schweiz)).
 - Die detailliertere DPD-Seite braucht eine Postleitzahl und ist durch ein Captcha geschützt. Deshalb nutzt die Integration sie nicht.
 - Mails von DPD sind optional: Eine DPD-Mail legt das Paket an, den Status liefert die Abfrage. Die Ankündigung „Bald ist Ihr DPD Paket da“ nennt dazu den Versender und eine Lieferschätzung. Die Mails danach setzen den Status selbst: „Zwischen … und … Uhr kommt Ihr DPD Paket“ („In Zustellung“ mit Zeitfenster; das Fenster bleibt bis zum Ende dieses Tages, solange die Abfrage denselben Tag nennt), „Ihr Paket ist da!“ („Zugestellt“) und „Im Pickup Paketshop wartet Ihr DPD Paket auf Sie“ („Abholbereit“).
 
@@ -246,8 +246,10 @@ Die Integration ist für Deutschland gebaut. Die Einstellung **Land** ist die Gr
 - „Abholbereit“ zeigt es nur, wenn die Mail einen Pickup Paketshop bzw. eine Abholstation nennt und das Paket dort liegt („hinterlegt“, „zugestellt“, „abholbereit“, „bereit“). „Auf dem Weg in den Paketshop“ oder „umgeleitet“ reicht nicht.
 - Jede andere Meldung (an DPD übergeben, im Depot, „wird morgen zugestellt“ ohne Zeitfenster im Betreff, nicht zugestellt) setzt keinen Status.
 - Gelesen werden nur die Sätze von `no_reply@dpd.at`. Mails anderer Absender bei dpd.at legen das Paket nur an.
-- Der Status kommt bei DPD Österreich derzeit nur aus diesen Mails. Die DPD-Abfrage bleibt die deutsche Seite.
-- mydpd.at hat zwar eine eigene offene Abfrage. Sie antwortet aber in einem anderen Format als die deutsche Seite und ließ sich nur mit einer ungültigen Nummer prüfen. Ohne echte Antwort wird daraus keine Abfrage gebaut.
+- Live-Status über die öffentliche Paketsuche von mydpd.at: Mit Land Österreich fragt die DPD-Abfrage zuerst dort, kennt mydpd.at die Nummer nicht, die deutsche Seite. Leitet die deutsche Seite ein Paket nach Österreich weiter, fragt sie ebenfalls mydpd.at. Hin geht nur die Paketnummer, kein Konto; gelesen werden nur Status, Verlauf und Zustellzeitfenster, nie Absender oder Empfänger.
+- Die Abfrage ist eine einfache Anfrage mit der Kennung der Integration, ohne Sitzung und ohne Browser-Nachbau. Lehnt mydpd.at sie ab (der Dienst hat einen Bot-Schutz) oder antwortet in unbekannter Form, fragt die DPD-Abfrage trotzdem die deutsche Seite. Leitet auch die nach Österreich weiter, gilt DPD als „nicht erreichbar“, nicht als „nicht gefunden“; der Status kommt dann weiter aus den Mails. Danach fragt die Abfrage mydpd.at 15 Minuten lang nicht (nach einer Ablehnung oder einem Ausfall), nach einer Drosselung (429) so lange, wie mydpd.at verlangt (mindestens eine Minute, höchstens einen Tag). In dieser Zeit gilt die Abfrage als gedrosselt und wird danach wiederholt. Kennt die deutsche Seite ein Paket während einer Drosselung nicht, fragt sie spätestens nach 15 Minuten wieder. Ohne Land Österreich gilt ein weitergeleitetes Paket, das mydpd.at ablehnt, wie früher als „nicht gefunden“ und wird später wieder gefragt; während der Pause oder einer Drosselung wartet die Abfrage wie oben, ohne mydpd.at zu fragen.
+- „Paket durch Empfänger abgeholt“ (Pickup Paketshop oder Paketstation) gilt als zugestellt, „Paket kann durch Empfänger abgeholt werden“ als abholbereit. Zugestellt gilt ein Paket nur nach dem DPD-Status „Zugestellt“ oder wenn die Meldung genau die Abholung durch den Empfänger ist („Paket durch Empfänger abgeholt“, auch „Paket wurde durch den Empfänger abgeholt“). Nie nach einem Statusnamen allein, einer verneinten Meldung („nicht abgeholt“, „nie abgeholt“), einer angekündigten („wird am … abgeholt“, „muss bis … abgeholt sein“) oder einer Abholung beim Versender; eine längere Meldung wird lieber nicht erkannt als falsch. „Auf dem Weg in den Paketshop“ reicht für abholbereit nicht.
+- Nicht zugestellt, Rücksendung an den Absender, retourniert, Annahme verweigert oder eine abgelaufene Abholfrist ergibt „Problem“. Eine unbekannte Meldung setzt keinen Status (der vorige bleibt); als zugestellt gilt ein Paket nur nach einer bekannten Meldung.
 - Ein per Mail als zugestellt gemeldetes Paket wird nicht mehr abgefragt und bleibt zugestellt.
 - Den Abstellort übernimmt der Import nie.
 
@@ -262,7 +264,7 @@ Die Integration ist für Deutschland gebaut. Die Einstellung **Land** ist die Gr
 
 **Noch nicht:**
 
-- DPD-Live-Abfrage für Österreich, DPD Schweiz,
+- DPD Schweiz,
 - Schweizerische Post als eigener Paketdienst (bis dahin über „Andere (über 17track)“),
 - „Automatisch“ erkennt andere ausländische Nummernformate nicht automatisch,
 - Mails aus der Schweiz kennt der Mail-Import noch nicht.
