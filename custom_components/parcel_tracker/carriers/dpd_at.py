@@ -7,8 +7,9 @@ parcel's ``lifecycle`` (status and scans).
 
 One plain request: the integration's own User-Agent, no session, no cookies, no browser
 headers. The site has a bot protection; if it refuses the request (403, a page instead of
-JSON), the lookup is "unavailable", never "not found"; a 429 is "rate limited" with the
-site's Retry-After. The mails of DPD Austria still tell the status.
+JSON, an outage), the lookup is "unavailable", never "not found", and mydpd.at is left
+alone for a while; a 429 is "rate limited" with the site's Retry-After (at most a day).
+The mails of DPD Austria still tell the status.
 
 Of the answer only the lifecycle is read. Sender and recipient fields are never touched.
 """
@@ -16,6 +17,7 @@ Of the answer only the lifecycle is read. Sender and recipient fields are never 
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -24,7 +26,7 @@ import aiohttp
 
 from ..const import MAX_EVENTS
 from ..models import ParcelStatus, TrackingEvent, TrackingResult
-from .base import CarrierUnavailable, NotFound, ParseError, RateLimited, plain_text
+from .base import CarrierUnavailable, NotFound, ParseError, RateLimited, has_markup, plain_text
 
 VIENNA = ZoneInfo("Europe/Vienna")
 DPD_AT_BASE = "https://www.mydpd.at"
@@ -61,27 +63,52 @@ _PROBLEM_NAMES = (
     "NOT_DELIVERED",
     "NOT_COLLECTED",
     "NOT_PICKED",
+    "UNCOLLECT",
+    "NEVER_",
     "UNDELIVER",
     "RETURN",
     "FAILED",
     "REFUS",
     "DAMAGE",
     "LOST",
+    "EXPIRED",
 )
 _PROBLEM_TEXT = re.compile(
-    r"Zustellung nicht möglich|nicht zustellbar|Annahme verweigert|Rücksendung|"
-    r"zurück an (?:den )?(?:Absender|Versender)",
+    r"Zustellung nicht möglich|nicht zustellbar|Annahme verweigert|"
+    r"R(?:ü|ue)cksendung an|retourniert|zur(?:ü|ue)ck an (?:den )?(?:Absender|Versender)|"
+    r"(?:Lager|Abhol)frist (?:ist )?abgelaufen",
     re.I,
+)
+# A Pickup parcel shop or station. Not PICKUP alone: that may be the courier's pickup at
+# the sender ("PICKUP_BY_COURIER").
+_AT_SHOP = re.compile(
+    r"(?:^|_)(?:(?:PARCEL|PICKUP|PAKET)?SHOP|LOCKER)(?:_|$)|PICKUP_STATION|PICKUP_POINT|"
+    r"PAKETSTATION"
 )
 # On the way to a shop or station, not there yet ("DELIVERED_TO_SHOP" is there).
 _ON_THE_WAY = ("ON_THE_WAY", "WAY_TO", "ROUTE", "TRANSIT", "REDIRECT", "FORWARD", "IN_DELIVERY")
-# "Paket durch Empfänger abgeholt" (past): collected from a Pickup shop or station. Not
-# "Paket kann durch Empfänger abgeholt werden" (future: it waits there), and never with a
-# "nicht" anywhere in the text ("Paket wurde nicht vom Empfänger abgeholt").
+# The recipient picked it up from a Pickup shop or station - the only way besides the name
+# DELIVERED to close a parcel. The whole text must be exactly this sentence (seen live:
+# "Paket durch Empfänger abgeholt"), so no negation, future, condition, date, question or
+# second actor can hide in it. Only "durch": "vom Empfänger abgeholt" may also be a pickup
+# *from* the recipient. A longer wording is rather missed than misread; a state name alone
+# never says "collected".
 _COLLECTED = re.compile(
-    r"(?:durch|vom|von)\s+(?:dem\s+|den\s+)?Empf[aä]nger\s+abgeholt(?!\s+werden)", re.I
+    r"(?:Paket\s+)?(?:(?:wurde|ist)\s+)?durch\s+(?:(?:den|die)\s+)?"
+    r"Empf(?:ä|ae|a)nger(?:in)?\s+abgeholt(?:\s+worden)?\s*\.?",
+    re.I,
 )
-_NEGATION = re.compile(r"\b(?:nicht|nie|niemals|kein|keine)\b", re.I)
+# "Paket kann (im Paketshop) durch Empfänger abgeholt werden": it waits there. Only for the
+# recipient or a shop/station, never a pickup at the sender, and never negated.
+_READY = re.compile(r"\bkann\b[^;!?]*\babgeholt\s+werden\b", re.I)
+_READY_WHERE = re.compile(r"Empf(?:ä|ae)nger|Paketshop|Pickup|Paketstation|Station", re.I)
+_READY_NOT = re.compile(
+    r"\b(?:nicht|nie|niemals|kein|keine|ohne|Versender|Absender|Fahrer|Kurier|alternativ|"
+    r"wenn|falls|gewünscht|ab|erst|morgen)\b",
+    re.I,
+)
+# A shop name that is the sender's drop-off or the driver's collection, not "waits for you".
+_SHOP_NOT_WAITING = ("COLLECTED", "PICKED", "DROP", "HANDED_IN", "ACCEPTED", "CLOSED", "FULL")
 _STAGE = {
     ParcelStatus.PRE_TRANSIT: 0,
     ParcelStatus.IN_TRANSIT: 1,
@@ -101,37 +128,42 @@ def _stamp(value: Any) -> datetime | None:
         return None
 
 
-_NOT_YET = re.compile(r"abgeholt\s+werden", re.I)
+def _collected_text(raw: str, text: str) -> bool:
+    """The text is exactly the recipient's pickup, in the past (and had no markup that
+    might have hidden a word)."""
+    return not has_markup(raw) and bool(_COLLECTED.fullmatch(text.strip()))
 
 
-def _collected_text(text: str) -> bool:
-    """The text says the recipient picked it up: past tense, never negated."""
-    return bool(_COLLECTED.search(text)) and not _NEGATION.search(text)
+def _ready_text(text: str) -> bool:
+    """The text says the recipient can pick it up at a shop or station."""
+    return bool(
+        _READY.search(text) and _READY_WHERE.search(text) and not _READY_NOT.search(text)
+    )
 
 
 def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
     """Status of one scan; None if neither name nor text says (an older scan decides)."""
-    name = str(state.get("name") or "").upper()
-    text = str(state.get("text") or "")
+    name = str(state.get("name") or "").strip().upper()
+    raw = str(state.get("text") or "")
+    text = unicodedata.normalize("NFC", plain_text(raw))
     if name in _STATUS:
         return _STATUS[name]
     if any(word in name for word in _PROBLEM_NAMES) or _PROBLEM_TEXT.search(text):
         return ParcelStatus.EXCEPTION
-    if "SHOP" in name or "PICKUP" in name:
-        # Only here a name may say "picked up": elsewhere PICKED_UP / COLLECTED mean the
-        # courier took it from the sender.
-        named = "NOT_" not in name and ("COLLECTED" in name or "PICKED" in name)
-        if named and (_NEGATION.search(text) or _NOT_YET.search(text)):
-            named = False  # the text says otherwise: never close on a contradiction
-        if named or _collected_text(text):
-            return ParcelStatus.DELIVERED
+    if _collected_text(raw, text):
+        return ParcelStatus.DELIVERED
+    if _AT_SHOP.search(name):
+        if any(word in name for word in _SHOP_NOT_WAITING):
+            # Picked up by the recipient - or a drop-off by the sender, taken away by the
+            # driver. Only the text may close the parcel; here an older scan decides.
+            return None
         if any(word in name for word in _ON_THE_WAY):
             return (
                 ParcelStatus.OUT_FOR_DELIVERY if "DELIVERY" in name else ParcelStatus.IN_TRANSIT
             )
         return ParcelStatus.AWAITING_PICKUP
-    if _collected_text(text):
-        return ParcelStatus.DELIVERED
+    if _ready_text(text):
+        return ParcelStatus.AWAITING_PICKUP
     if name:
         return None  # an unknown name: never guessed from its number
     value = state.get("value")
@@ -144,9 +176,10 @@ def _place(depot: Any) -> str | None:
     if isinstance(first, str):
         return first.strip() or None
     if isinstance(first, dict):
-        value = first.get("city") or first.get("name")
-        if isinstance(value, str):
-            return value.strip() or None
+        for key in ("city", "name"):
+            value = first.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
     return None
 
 
@@ -180,9 +213,11 @@ def parse_dpd_at(parcel: dict[str, Any]) -> TrackingResult:
     if not isinstance(entries, list):
         raise ParseError("DPD AT: entries is no list")
     scans: list[tuple[datetime, ParcelStatus | None, str, str | None, int]] = []
+    seen = 0
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or not isinstance(entry.get("state"), dict):
             continue
+        seen += 1
         state = entry["state"]
         stamp = _stamp(state.get("datetime") or entry.get("datetime"))
         if stamp is None:
@@ -191,6 +226,9 @@ def parse_dpd_at(parcel: dict[str, Any]) -> TrackingResult:
         text = plain_text(str(state.get("text") or state.get("name") or "")).strip()
         scans.append((stamp, _entry_status(state), text, place, index))
     if not scans:
+        if seen:
+            # Scans without a readable time: DPD changed its format - not "unknown parcel".
+            raise ParseError("DPD AT: no scan with a readable time")
         raise NotFound("DPD AT knows no scans of this parcel")
     # Newest first; scans of the same second by stage ("delivered" after "in delivery"), then
     # by their place in the list.
@@ -218,6 +256,22 @@ def parse_dpd_at(parcel: dict[str, Any]) -> TrackingResult:
     )
 
 
+_MAX_RETRY_AFTER = 24 * 60 * 60  # seconds: a longer (or absurd) Retry-After waits a day
+_MIN_RETRY_AFTER = 60
+
+
+def _retry_after(value: str | None) -> int | None:
+    """Seconds of a ``Retry-After`` header, at most a day; None for anything else."""
+    text = (value or "").strip()
+    if not (text.isascii() and text.isdigit()):
+        return None  # missing, a date, negative, not a number
+    text = text.lstrip("0")
+    if len(text) > 6:
+        return _MAX_RETRY_AFTER  # a huge number is never converted
+    # At least a minute: "0" must not read as "no wait" here and "an hour" elsewhere.
+    return max(_MIN_RETRY_AFTER, min(int(text or 0), _MAX_RETRY_AFTER))
+
+
 def _same(parcelno: Any, number: str) -> bool:
     """The answer's number, ignoring spaces, dashes and case."""
     return re.sub(r"[\s-]", "", str(parcelno or "")).upper() == re.sub(r"[\s-]", "", number).upper()
@@ -229,8 +283,7 @@ async def fetch_dpd_at(number: str) -> TrackingResult:
         async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
             async with session.post(DPD_AT_SEARCH_URL, json=[number], headers=_HEADERS) as resp:
                 if resp.status == 429:
-                    retry = resp.headers.get("Retry-After")
-                    raise RateLimited(int(retry) if retry and retry.isdigit() else None)
+                    raise RateLimited(_retry_after(resp.headers.get("Retry-After")))
                 if resp.status != 200:
                     raise CarrierUnavailable(f"DPD AT HTTP {resp.status}")
                 try:
@@ -246,10 +299,13 @@ async def fetch_dpd_at(number: str) -> TrackingResult:
     if not isinstance(body, dict) or body.get("state") != "success":
         raise CarrierUnavailable("DPD AT refused the search")
     data = body.get("data")
+    if data is None:
+        data = []
+    if not isinstance(data, list):
+        raise ParseError("DPD AT: data is no list")
     parcel = next(
-        (p for p in data or [] if isinstance(p, dict) and _same(p.get("parcelno"), number)),
-        None,
-    ) if isinstance(data, list) else None
+        (p for p in data if isinstance(p, dict) and _same(p.get("parcelno"), number)), None
+    )
     if parcel is None:
         raise NotFound(number)
     return parse_dpd_at(parcel)

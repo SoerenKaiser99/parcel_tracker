@@ -3,6 +3,9 @@
 The page renders the current status and five milestone dates server-side. Location,
 delivery window and time are only shown after a postcode check that is protected by a
 captcha, so they are intentionally not used.
+
+Austrian parcels: with country "at" mydpd.at is asked first (see dpd_at), and a parcel the
+German page forwards to Austria is asked there too.
 """
 
 from __future__ import annotations
@@ -162,19 +165,25 @@ class DpdCarrier(Carrier):
                 raise NotFound(number) from None
         except NotFound:
             if isinstance(at_error, RateLimited):
-                raise at_error from None
+                # mydpd.at may know it once it answers again - but the German page may
+                # know it soon, too: ask again within the pause, not after up to a day.
+                wait = at_error.retry_after or _AT_PAUSE
+                raise RateLimited(min(wait, _AT_PAUSE)) from None
             raise
 
     async def _fetch_at(self, number: str) -> TrackingResult:
         remaining = ceil(self._at_retry_at - monotonic())
         if remaining > 0:
             raise RateLimited(remaining)
-        if monotonic() < self._at_paused_until:
-            raise CarrierUnavailable("DPD AT paused after a refusal")
+        paused = ceil(self._at_paused_until - monotonic())
+        if paused > 0:
+            # Not "unavailable" again: the refusal was counted once; ask after the pause.
+            raise RateLimited(paused)
         try:
             return await fetch_dpd_at(number)
         except RateLimited as err:
-            self._at_retry_at = max(self._at_retry_at, monotonic() + (err.retry_after or 3600))
+            wait = 3600 if err.retry_after is None else err.retry_after
+            self._at_retry_at = max(self._at_retry_at, monotonic() + wait)
             raise
         except CarrierUnavailable:
             self._at_paused_until = monotonic() + _AT_PAUSE

@@ -307,7 +307,7 @@ def test_collected_only_in_the_past_tense():
         "20261125121300", 6, "IN_PICKUP_SHOP", "Paket kann durch Empfänger abgeholt werden"
     )
     assert _status(waiting) is ParcelStatus.AWAITING_PICKUP
-    assert _status(_entry("20261125121300", 7, None, "Paket vom Empfänger abgeholt")) is (
+    assert _status(_entry("20261125121300", 7, None, "Paket durch Empfänger abgeholt")) is (
         ParcelStatus.DELIVERED
     )
 
@@ -365,9 +365,15 @@ async def test_parcel_number_formatting_is_ignored():
     assert r.status is ParcelStatus.DELIVERED
 
 
-def test_collected_by_name_without_the_text():
-    picked = _entry("20261125145400", 7, "PICKUP_STATION_PICKED", "")
-    assert _status(picked) is ParcelStatus.DELIVERED
+def test_a_name_alone_never_closes_the_parcel():
+    # Only the text "durch Empfänger abgeholt" (or the name DELIVERED) closes a parcel:
+    # at Hermes, PARCELSHOP_COLLECTED_BY_DRIVER is the driver taking a drop-off away.
+    station = _entry("20261125121300", 6, "IN_PICKUP_STATION", "In der Pickup Paketstation")
+    for name in ("PICKUP_STATION_PICKED", "PARCELSHOP_COLLECTED_BY_DRIVER", "SHOP_COLLECTED"):
+        picked = _entry("20261125145400", 7, name, "")
+        assert _status(station, picked) is ParcelStatus.AWAITING_PICKUP, name
+    courier = _entry("20261124120000", 1, "PICKUP_BY_COURIER", "Paket beim Versender abgeholt")
+    assert _status(courier) is ParcelStatus.UNKNOWN  # not "awaiting pickup" either
 
 
 def test_negated_collected_is_never_delivered():
@@ -413,15 +419,19 @@ async def test_refusal_pauses_mydpd_at_but_not_the_german_page(monkeypatch):
     now = 100.0
     monkeypatch.setattr(dpd, "monotonic", lambda: now)
     carrier = DpdCarrier("at")
-    german_result = parse_dpd_at(ANNOUNCED)
-    monkeypatch.setattr(carrier, "_fetch_de", AsyncMock(return_value=german_result))
     url = ("POST", aiohttp.client.URL(DPD_AT_SEARCH_URL))
+    de = ("GET", aiohttp.client.URL(DE_URL))
     with aioresponses() as m:
         _mock_at(m, status=403)
-        assert await carrier.fetch(NUMBER, None) is german_result
+        m.get(DE_URL, status=200, body="<html>kein Paket</html>", repeat=True)
+        with pytest.raises(NotFound):  # the refusal itself: the German page decides
+            await carrier.fetch(NUMBER, None)
         now += 60
-        assert await carrier.fetch(NUMBER, None) is german_result
-        assert len(m.requests[url]) == 1  # paused: mydpd.at not asked again
+        with pytest.raises(RateLimited) as err:  # paused: asked again after the pause
+            await carrier.fetch(NUMBER, None)
+        assert err.value.retry_after == dpd._AT_PAUSE - 60
+        assert len(m.requests[url]) == 1  # mydpd.at not asked during the pause
+        assert len(m.requests[de]) == 2  # the German page still is
         now += dpd._AT_PAUSE
         _mock_at(m, payload={"state": "success", "data": [DELIVERED]})
         assert (await carrier.fetch(NUMBER, None)).status is ParcelStatus.DELIVERED
@@ -444,3 +454,226 @@ def test_text_vetoes_a_collected_name():
     for text in ("Paket wurde nicht vom Empfänger abgeholt", "Paket kann abgeholt werden"):
         entry = _entry("20261125121300", 7, "PICKUP_STATION_PICKED", text)
         assert _status(entry) is not ParcelStatus.DELIVERED, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Paket wartet darauf, vom Empfänger abgeholt zu werden",
+        "Paket muss bis 12.12. vom Empfänger abgeholt sein",
+        "Sie erhalten eine Nachricht, sobald das Paket vom Empfänger abgeholt wird",
+        "Paket wird morgen durch den Empfänger abgeholt",
+        "Paket soll vom Empfänger abgeholt und retourniert werden",
+        "Paket kann durch Empfänger abgeholt&nbsp;werden",
+        "Paket kann durch Empfänger abgeholt<br>werden",
+        "Lagerfrist abgelaufen, ohne vom Empfänger abgeholt",
+        "Retoure: Paket wurde durch DPD vom Empfänger abgeholt",
+        "Ruecksendung, da vom Empfänger abgeholt?",
+        "Paket wurde nie vom Empfänger abgeholt",
+        "Paket wurde niemals vom Empfänger abgeholt",
+        "Paket nicht bis 12.12. vom Empfänger abgeholt",
+        "Paket wird am 12.12. durch Empfänger abgeholt",
+        "Bitte bis 14.12. vom Empfänger abgeholt",
+        "Paket durch Empfänger abgeholt. Keine weiteren Schritte nötig.",  # rather missed
+        "Abholung im Pickup Paketshop. Paket durch Empfänger abgeholt.",  # rather missed
+        "Paket wird am 12.12. vom Empfänger abgeholt",
+        "Paket wird voraussichtlich am 12.12. durch den Empfänger abgeholt",
+        "Paket wurde nicht bis 12.12. vom Empfänger abgeholt",
+        "Paket muss bis spätestens 12.12. vom Empfänger abgeholt",
+        "Paket wird in ca. 2 Tagen vom Empfänger abgeholt",
+        "Paket noch nicht abgeholt. Erinnerung: bitte vom Empfänger abgeholt",
+        "Paket nicht zugestellt; vom Empfänger abgeholt",
+        "Info folgt, falls vom Empfänger abgeholt",
+        "Info, wenn vom Empfänger abgeholt",
+        "Paket voraussichtlich vom Empfänger abgeholt",
+        "Es wird erwartet, dass das Paket ab dem 12.12. vom Empfänger abgeholt",
+        "Paket wurde von DPD vom Empfänger abgeholt",
+        "Paket wurde vom Fahrer vom Empfänger abgeholt",
+        "Paket vom Empfänger abgeholt?",
+        "Paket wurde vom Empfänger abgeholt",  # may be a pickup *from* the recipient
+        "Paket <nicht> durch Empfänger abgeholt",
+        "Paket &lt;nicht&gt; durch Empfänger abgeholt",
+        "Paket <!-- nicht --> durch Empfänger abgeholt",
+    ],
+)
+@pytest.mark.parametrize("name", [None, "SOMETHING_NEW", "IN_PICKUP_SHOP"])
+def test_only_a_plain_past_pickup_closes(text, name):
+    assert _status(_entry("20261125121300", 7, name, text)) is not ParcelStatus.DELIVERED
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Paket durch Empfaenger abgeholt.",
+        "Paket durch die Empfängerin abgeholt",
+        "Paket durch Empfa\u0308nger abgeholt",  # decomposed umlaut
+        "Paket ist durch den Empfänger abgeholt worden",
+        "Paket durch Empfanger abgeholt",
+        "Paket wurde durch den Empfänger abgeholt.",
+    ],
+)
+def test_plain_past_pickup_variants_close(text):
+    assert _status(_entry("20261125121300", 7, None, text)) is ParcelStatus.DELIVERED
+
+
+def test_ready_text_without_a_shop_name_is_awaiting_pickup():
+    text = "Paket kann durch Empfänger abgeholt werden"
+    ready = _entry("20261125121300", 6, "SOMETHING_NEW", text)
+    assert _status(ready) is ParcelStatus.AWAITING_PICKUP
+    not_yet = _entry("20261125121300", 6, "SOMETHING_NEW", "Paket kann noch nicht abgeholt werden")
+    assert _status(not_yet) is ParcelStatus.UNKNOWN
+
+
+def test_shop_names_of_the_sender_and_expired_pickups():
+    for name in ("SHOP_DROP_OFF", "DROPPED_AT_SHOP", "PICKUP_POINT_PARCEL_HANDED_IN"):
+        assert _status(_entry("20261124120000", 6, name, "")) is ParcelStatus.UNKNOWN, name
+    for name in ("SHOP_COLLECTION_EXPIRED", "SHOP_UNCOLLECTED", "SHOP_NEVER_COLLECTED"):
+        assert _status(_entry("20261124120000", 6, name, "")) is ParcelStatus.EXCEPTION, name
+    expired = _entry("20261124120000", 6, "IN_PICKUP_SHOP", "Lagerfrist abgelaufen")
+    assert _status(expired) is ParcelStatus.EXCEPTION
+
+
+def test_name_with_spaces_is_still_known():
+    assert _status(_entry("20261124120000", 5, " delivered ", "Zugestellt")) is (
+        ParcelStatus.DELIVERED
+    )
+
+
+def test_unreadable_times_are_a_format_change_not_an_unknown_parcel():
+    entry = _entry("2026-11-02T14:47:00", 3, "IN_DEPOT", "Im Depot")
+    with pytest.raises(ParseError):
+        parse_dpd_at(_parcel(entry))
+    with pytest.raises(NotFound):
+        parse_dpd_at(_parcel())
+
+
+async def test_data_of_an_unknown_shape_is_a_parse_error():
+    from custom_components.parcel_tracker.carriers.dpd_at import fetch_dpd_at
+
+    with aioresponses() as m:
+        _mock_at(m, payload={"state": "success", "data": {"parcelno": NUMBER}})
+        with pytest.raises(ParseError):
+            await fetch_dpd_at(NUMBER)
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("60", 60),
+        ("0", 60),
+        ("5", 60),
+        ("31536000", 86400),
+        ("1" * 30, 86400),
+        ("²", None),
+        ("x", None),
+    ],
+)
+async def test_retry_after_is_capped_at_a_day(header, expected):
+    from custom_components.parcel_tracker.carriers.dpd_at import fetch_dpd_at
+
+    with aioresponses() as m:
+        m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": header})
+        with pytest.raises(RateLimited) as err:
+            await fetch_dpd_at(NUMBER)
+    assert err.value.retry_after == expected
+
+
+async def test_rate_limit_without_retry_after_waits_an_hour(monkeypatch):
+    from custom_components.parcel_tracker.carriers import dpd
+
+    monkeypatch.setattr(dpd, "monotonic", lambda: 100.0)
+    carrier = DpdCarrier("at")
+    with aioresponses() as m:
+        m.post(DPD_AT_SEARCH_URL, status=429)
+        m.get(DE_URL, status=200, body="<html>kein Paket</html>")
+        with pytest.raises(RateLimited):
+            await carrier.fetch(NUMBER, None)
+    assert carrier._at_retry_at == 100.0 + 3600
+
+
+async def test_timeout_at_mydpd_at_pauses_it(monkeypatch):
+    from custom_components.parcel_tracker.carriers import dpd
+
+    now = 100.0
+    monkeypatch.setattr(dpd, "monotonic", lambda: now)
+    carrier = DpdCarrier("at")
+    with aioresponses() as m:
+        m.post(DPD_AT_SEARCH_URL, exception=TimeoutError())
+        _mock_forwarding(m)
+        with pytest.raises(CarrierUnavailable):
+            await carrier.fetch(NUMBER, None)
+    assert carrier._at_paused_until == now + dpd._AT_PAUSE
+
+
+async def test_german_user_during_pause_or_cooldown_sends_no_request_to_mydpd_at(monkeypatch):
+    from custom_components.parcel_tracker.carriers import dpd
+
+    monkeypatch.setattr(dpd, "monotonic", lambda: 100.0)
+    for attr in ("_at_paused_until", "_at_retry_at"):
+        carrier = DpdCarrier()
+        setattr(carrier, attr, 1000.0)
+        with aioresponses() as m:
+            _mock_forwarding(m)
+            with pytest.raises(RateLimited):
+                await carrier.fetch(NUMBER, None)
+            assert ("POST", aiohttp.client.URL(DPD_AT_SEARCH_URL)) not in m.requests
+
+
+async def test_german_outage_during_a_rate_limit_stays_an_outage():
+    # A my.dpd.de outage is not hidden behind mydpd.at's wait (backoff and repair stay right).
+    with aioresponses() as m:
+        m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": "3600"})
+        m.get(DE_URL, exception=TimeoutError())
+        with pytest.raises(CarrierUnavailable):
+            await DpdCarrier("at").fetch(NUMBER, None)
+
+
+async def test_unknown_german_parcel_is_asked_again_within_the_pause():
+    from custom_components.parcel_tracker.carriers import dpd
+
+    with aioresponses() as m:
+        m.post(DPD_AT_SEARCH_URL, status=429, headers={"Retry-After": "86400"})
+        m.get(DE_URL, status=200, body="<html>kein Paket</html>")
+        with pytest.raises(RateLimited) as err:
+            await DpdCarrier("at").fetch(NUMBER, None)
+    assert err.value.retry_after == dpd._AT_PAUSE
+
+
+def test_ready_from_a_later_date_is_not_awaiting_pickup_yet():
+    text = "Paket kann ab 12.12. durch Empfänger abgeholt werden"
+    assert _status(_entry("20261125121300", 6, "SOMETHING_NEW", text)) is ParcelStatus.UNKNOWN
+
+
+def test_pickup_at_the_sender_is_not_awaiting_pickup():
+    for text in (
+        "Paket kann beim Versender abgeholt werden",
+        "Paket kann vom Fahrer beim Absender abgeholt werden",
+    ):
+        assert _status(_entry("20261124120000", 1, "SOMETHING_NEW", text)) is (
+            ParcelStatus.UNKNOWN
+        ), text
+
+
+def test_shop_only_as_a_word_of_the_name():
+    assert _status(_entry("20261124120000", 3, "WORKSHOP_IN_DEPOT", "")) is ParcelStatus.UNKNOWN
+
+
+def test_an_outgoing_return_is_no_problem_by_its_text():
+    for text in ("Retoure angemeldet", "Retourenlabel erstellt"):
+        assert _status(_entry("20261124120000", 1, "SOMETHING_NEW", text)) is (
+            ParcelStatus.UNKNOWN
+        ), text
+
+
+def test_offers_and_closed_shops_are_not_awaiting_pickup():
+    for text in (
+        "Alternativ kann das Paket auch im Pickup Paketshop abgeholt werden",
+        "Wenn gewünscht, kann das Paket in einer Pickup Station abgeholt werden",
+        "Paket kann ab morgen im Paketshop abgeholt werden",
+        "Paket kann erst nach Zahlung im Paketshop abgeholt werden",
+    ):
+        assert _status(_entry("20261124120000", 6, "SOMETHING_NEW", text)) is (
+            ParcelStatus.UNKNOWN
+        ), text
+    for name in ("SHOP_CLOSED", "PICKUP_POINT_CLOSED", "LOCKER_FULL", "ADDRESS_BLOCKER"):
+        assert _status(_entry("20261124120000", 6, name, "")) is ParcelStatus.UNKNOWN, name
