@@ -312,30 +312,36 @@ def part_links(part: EmailMessage) -> list[str]:
     return parser.found
 
 
-# How much visible text before a link counts as its context ("Retouren-Trackingnummer: …").
-LINK_CONTEXT = 80
+# How much of a link's own text is kept: enough for "Rücksendung verfolgen", and a link that
+# is never closed (or a page of nested ones) cannot drag the rest of the text along.
+LINK_TEXT_MAX = 200
 
 
 _COMMENT_HREF = re.compile(r"""\bhref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
-class _LinkContexts(HTMLParser):
-    """The links (``<a href>``) of an HTML text, each with the visible text right before it
-    and its own text."""
+class _LinkPositions(HTMLParser):
+    """The visible text of an HTML part and its links (``<a href>``), each as (link, where it
+    starts in the text, where it ends)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.found: list[tuple[str, str]] = []
-        self.text = ""
+        self.links: list[tuple[str, int, int]] = []
+        self._chunks: list[str] = []
+        self._length = 0
         self._open: list[tuple[str | None, int]] = []
         self._skip = 0
+
+    @property
+    def text(self) -> str:
+        return "".join(self._chunks)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _SKIP_TAGS:
             self._skip += 1
         elif tag == "a":
             href = next((value for name, value in attrs if name == "href" and value), None)
-            self._open.append((href, len(self.text)))
+            self._open.append((href, self._length))
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIP_TAGS:
@@ -345,47 +351,51 @@ class _LinkContexts(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if not self._skip:
-            self.text += f" {data}"
+            self._chunks.append(f" {data}")
+            self._length += len(data) + 1
 
     def handle_comment(self, data: str) -> None:
         # Outlook's own button (``<!--[if mso]><v:roundrect href="…">``): some shops (Thalia)
         # write the tracking link only there and send the visible button through a redirect.
         if data.lstrip().lower().startswith("[if"):
             for href in _COMMENT_HREF.findall(data):
-                self._add(html.unescape(href), len(self.text))
+                self._add(html.unescape(href), self._length)
 
     def _add(self, href: str | None, start: int) -> None:
         if href:
-            self.found.append((href.strip(), self.text[max(start - LINK_CONTEXT, 0) :]))
+            self.links.append((href.strip(), start, min(self._length, start + LINK_TEXT_MAX)))
 
     def close(self) -> None:
         super().close()
-        while self._open:  # a link left open runs to the end of the text
+        while self._open:  # a link left open ends with the text
             self._add(*self._open.pop())
 
 
-def link_contexts(msg: EmailMessage) -> list[tuple[str, str]]:
-    """(link, context) of every text part: the link's own text and the text before it.
+def link_positions(msg: EmailMessage) -> list[tuple[str, list[tuple[str, int, str]]]]:
+    """Per text part: its visible text and its links as (link, position, own text), in order.
 
-    A link in a text/plain part loses a sentence mark it ends with ("…?piececode=1234.").
+    The own text is cut to ``LINK_TEXT_MAX``. A link in a text/plain part has no own text
+    and loses a sentence mark it ends with ("…?piececode=1234.").
     """
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, list[tuple[str, int, str]]]] = []
     for part in msg.walk():
         kind = part.get_content_type()
         if kind == "text/plain":
             content = _content(part)
-            found += [
-                (m.group(0).rstrip(".,;:!?"), content[max(m.start() - LINK_CONTEXT, 0) : m.start()])
+            links = [
+                (m.group(0).rstrip(".,;:!?"), m.start(), "")
                 for m in _PLAIN_LINK.finditer(content)
             ]
+            found.append((content, links))
         elif kind == "text/html":
-            parser = _LinkContexts()
+            parser = _LinkPositions()
             try:
                 parser.feed(_content(part))
                 parser.close()
             except (AssertionError, ValueError):  # broken markup: what was read so far
                 pass
-            found += parser.found
+            text = parser.text
+            found.append((text, [(href, a, text[a:b]) for href, a, b in parser.links]))
     return found
 
 
