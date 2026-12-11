@@ -1644,9 +1644,10 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             and known.eta_date is not None
             and result.status not in NO_ETA_STATUSES
         ):
-            # Hermes never tells a day, GLS not always, DPD only for "out for delivery":
-            # keep the day a mail or an earlier lookup named, but not once the parcel is
-            # delivered, waits for pickup or ran into a problem (that day no longer holds).
+            # Hermes never tells a day, GLS not always, DPD (my.dpd.de) only for "out for
+            # delivery": keep the day a mail or an earlier lookup named, but not once the
+            # parcel is delivered, waits for pickup or ran into a problem (that day no
+            # longer holds).
             result = replace(
                 result,
                 eta_date=known.eta_date,
@@ -1666,10 +1667,11 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             and result.eta_to is None
             and result.status not in NO_ETA_STATUSES
         ):
-            # DPD's lookup names the day once the parcel is out for delivery, but never a
-            # window, so a known one is the one its mail of that day gave: it stays with
-            # that day until the day is over. (GLS names windows itself: one it no longer
-            # names is gone.)
+            # DPD's lookup (my.dpd.de) names the day once the parcel is out for delivery,
+            # but never a window, so a known one is the one its mail of that day gave: it
+            # stays with that day until the day is over; the same holds for a window
+            # mydpd.at named before. (GLS names windows itself: one it no longer names is
+            # gone.)
             result = replace(result, eta_from=known.eta_from, eta_to=known.eta_to)
         elif (
             key in KEEP_ETA_UNTIL_DAY_CARRIERS
