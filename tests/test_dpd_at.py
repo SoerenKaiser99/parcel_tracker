@@ -426,3 +426,21 @@ async def test_refusal_pauses_mydpd_at_but_not_the_german_page(monkeypatch):
         _mock_at(m, payload={"state": "success", "data": [DELIVERED]})
         assert (await carrier.fetch(NUMBER, None)).status is ParcelStatus.DELIVERED
         assert len(m.requests[url]) == 2
+
+
+def test_pickup_at_the_sender_never_closes_the_parcel():
+    order = _entry("20261124080000", 0, "ORDER_DATA", "Auftragsdaten übermittelt")
+    for name in ("PARCEL_PICKED_UP", "PICKED_UP_BY_COURIER", "COLLECTED_FROM_SENDER"):
+        picked = _entry("20261124120000", 1, name, "Paket beim Versender abgeholt")
+        assert _status(order, picked) is not ParcelStatus.DELIVERED, name
+
+
+def test_never_collected_is_not_delivered():
+    text = "Paket wurde nie vom Empfänger abgeholt"
+    assert _status(_entry("20261125121300", 7, None, text)) is not ParcelStatus.DELIVERED
+
+
+def test_text_vetoes_a_collected_name():
+    for text in ("Paket wurde nicht vom Empfänger abgeholt", "Paket kann abgeholt werden"):
+        entry = _entry("20261125121300", 7, "PICKUP_STATION_PICKED", text)
+        assert _status(entry) is not ParcelStatus.DELIVERED, text

@@ -81,7 +81,7 @@ _ON_THE_WAY = ("ON_THE_WAY", "WAY_TO", "ROUTE", "TRANSIT", "REDIRECT", "FORWARD"
 _COLLECTED = re.compile(
     r"(?:durch|vom|von)\s+(?:dem\s+|den\s+)?Empf[aä]nger\s+abgeholt(?!\s+werden)", re.I
 )
-_NEGATION = re.compile(r"\b(?:nicht|kein|keine)\b", re.I)
+_NEGATION = re.compile(r"\b(?:nicht|nie|niemals|kein|keine)\b", re.I)
 _STAGE = {
     ParcelStatus.PRE_TRANSIT: 0,
     ParcelStatus.IN_TRANSIT: 1,
@@ -101,11 +101,12 @@ def _stamp(value: Any) -> datetime | None:
         return None
 
 
-def _collected(name: str, text: str) -> bool:
-    """Picked up by the recipient: said in the past tense, never negated."""
-    if "NOT_" in name or _NEGATION.search(text):
-        return False
-    return bool(_COLLECTED.search(text)) or "COLLECTED" in name or "PICKED" in name
+_NOT_YET = re.compile(r"abgeholt\s+werden", re.I)
+
+
+def _collected_text(text: str) -> bool:
+    """The text says the recipient picked it up: past tense, never negated."""
+    return bool(_COLLECTED.search(text)) and not _NEGATION.search(text)
 
 
 def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
@@ -116,16 +117,20 @@ def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
         return _STATUS[name]
     if any(word in name for word in _PROBLEM_NAMES) or _PROBLEM_TEXT.search(text):
         return ParcelStatus.EXCEPTION
-    collected = _collected(name, text)
     if "SHOP" in name or "PICKUP" in name:
-        if collected:
+        # Only here a name may say "picked up": elsewhere PICKED_UP / COLLECTED mean the
+        # courier took it from the sender.
+        named = "NOT_" not in name and ("COLLECTED" in name or "PICKED" in name)
+        if named and (_NEGATION.search(text) or _NOT_YET.search(text)):
+            named = False  # the text says otherwise: never close on a contradiction
+        if named or _collected_text(text):
             return ParcelStatus.DELIVERED
         if any(word in name for word in _ON_THE_WAY):
             return (
                 ParcelStatus.OUT_FOR_DELIVERY if "DELIVERY" in name else ParcelStatus.IN_TRANSIT
             )
         return ParcelStatus.AWAITING_PICKUP
-    if collected:
+    if _collected_text(text):
         return ParcelStatus.DELIVERED
     if name:
         return None  # an unknown name: never guessed from its number
