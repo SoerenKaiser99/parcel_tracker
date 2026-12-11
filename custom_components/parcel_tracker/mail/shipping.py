@@ -5,11 +5,13 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
+from urllib.parse import SplitResult, parse_qs, urlsplit
 
 from ..carriers.base import BERLIN
 from ..models import ParcelStatus
 from .base import (
     DPD_DOMAINS,
+    DpdMode,
     MailUpdate,
     at,
     body_text,
@@ -19,6 +21,7 @@ from .base import (
     html_body_text,
     html_text,
     is_forwarded,
+    link_positions,
     names_carrier,
     sender,
     sent_at,
@@ -37,13 +40,14 @@ DHL_EXPRESS_SENDER = "noreply.odd@dhl.com"
 # DHL eCommerce: shipments from the Netherlands (shops there, also German brands' warehouses)
 DHL_ECOMMERCE_DOMAIN = "dhlecommerce.nl"
 DHL_ECOMMERCE_SENDER = "noreply@dhlecommerce.nl"
+UPS_DOMAIN = "ups.com"
 UPS_SENDER = "pkginfo@ups.com"
 UPS_MC_SENDER = "mcinfo@ups.com"  # UPS My Choice (#37)
 AMAZON_DHL_NAME = "Amazon-Sendung (DHL)"
 # Shops and carriers we know: only the display name of such a sender is looked at as a
 # parcel name, and only a shop's passes (``company_name``), never a carrier's.
 KNOWN_SENDER_DOMAINS = frozenset(
-    {"amazon.de", "dhl.de", DHL_ECOMMERCE_DOMAIN, "ups.com", *DPD_DOMAINS}
+    {"amazon.de", DHL_DOMAIN, DHL_ECOMMERCE_DOMAIN, UPS_DOMAIN, *DPD_DOMAINS}
 )
 
 # Read only in a mail for today. The layouts up to 2024-08 write "und" or "bis" and leave out
@@ -676,6 +680,123 @@ def _galaxus_title(text: str) -> str:
     return title if title and len(title) <= _GALAXUS_ITEM_MAX else GALAXUS_NAME
 
 
+# Some shops write the tracking number only into a link to their own (or the carrier's)
+# tracking page, as a query value: "thalia.de/sendungsverfolgung?sendungsnummer=00340…".
+# Only a value under a key that names a tracking number counts (whole key, any case); keys
+# that newsletters and click tracking use for their own ids ("tracking", "trackingId",
+# "parcel") do not.
+_LINK_NUMBER_KEY = re.compile(
+    r"sendungs-?(?:nummer|nr)|paket-?(?:nummer|nr)|tracking-?(?:number|nummer|nr|no)"
+    r"|track(?:num|no)|piececode|idc|parcel-?(?:number|no)|shipment-?(?:number|no)",
+    re.IGNORECASE,
+)
+# DPD's tracking page carries the number in the path: my.dpd.de/status/…/parcel/<14 digits>
+_DPD_LINK_PATH = re.compile(r"/parcel/([0-9]{14})(?![0-9A-Za-z_])")
+HERMES_DOMAINS = ("myhermes.de", "hermesworld.com")
+# A link to a carrier's own tracking page names the carrier: there a number counts in the
+# forms that carrier's ``matches`` accepts, also the ones that are ambiguous on their own
+# (12 digits at DHL, 14 at DPD). GLS is left out: its links add a check digit (``gls.py``).
+_LINK_CARRIERS = (
+    ("dhl", (DHL_DOMAIN, DHL_COM_DOMAIN), re.compile(r"[0-9]{12}|00340[0-9]{15}|JJD[0-9]{12,24}")),
+    ("dpd", (*DPD_DOMAINS, "dpd.com", "dpdgroup.com"), re.compile(r"[0-9]{14}")),
+    ("hermes", HERMES_DOMAINS, re.compile(r"[0-9]{14}|H[0-9]{19}")),
+    ("ups", (UPS_DOMAIN,), re.compile(r"1Z[0-9A-Z]{16}")),
+)
+# A parcel that goes back, not one that comes: a return, a refund, a label of one's own.
+_LINK_RETURN = re.compile(
+    r"retour|rücksend|rückversand|rückgabe|zurückgeschickt|zurücksend|\breturn|refund"
+    r"|erstattung|gutschrift|label|etikett|paketschein|paketmarke|frankier"
+    r"|haben\s+(?:ihr|dein)e?\s+(?:paket|sendung)\s+erhalten",
+    re.IGNORECASE,
+)
+# A parcel that goes out: an item sold on a marketplace, a label to send it with.
+_LINK_SOLD = re.compile(
+    r"verkauft|wurde\s+gekauft|\bkäufer(?:in)?\b|\bsold\b|\bverschicke\b|\bversende\b",
+    re.IGNORECASE,
+)
+# Text right before a link that still speaks about it ("Ihre Rücksendung: <link>").
+LINK_CONTEXT = 80
+# More numbers than any shipping mail names (a page of links is no list of parcels), and
+# more links than any shipping mail has: the rest is not read.
+LINK_NUMBERS_MAX = 5
+LINKS_READ_MAX = 200
+
+
+def _link_carrier(host: str) -> tuple[str, re.Pattern[str]] | None:
+    for carrier, domains, form in _LINK_CARRIERS:
+        if any(host == domain or host.endswith(f".{domain}") for domain in domains):
+            return carrier, form
+    return None
+
+
+def _link_values(url: SplitResult) -> list[str]:
+    values = [
+        value.strip()
+        for key, values in parse_qs(url.query).items()
+        if _LINK_NUMBER_KEY.fullmatch(key.strip())
+        for value in values
+    ]
+    if match := _DPD_LINK_PATH.search(url.path):
+        values.append(match.group(1))
+    return [value for value in values if value.isascii()]
+
+
+def _goes_back_or_out(text: str, end: int | None = None) -> bool:
+    end = len(text) if end is None else end
+    return bool(_LINK_RETURN.search(text, 0, end) or _LINK_SOLD.search(text, 0, end))
+
+
+def link_numbers(msg: EmailMessage, dpd: DpdMode = None) -> list[tuple[str, str]]:
+    """Tracking numbers in the links of ``msg`` as (carrier, number), first link first.
+
+    A value under a tracking-number key (and the number in the path of a DPD link) counts:
+    - in a link to a carrier's tracking page, in any form that carrier uses;
+    - in any other link (a shop's own page) only as ``find_numbers`` takes it, so an SSCC
+      still needs its check digit and 14 digits a DPD hint (``dpd``).
+    None at all for a parcel that goes back or out (``_LINK_RETURN``, ``_LINK_SOLD``) named
+    in the subject or in a part's text above its first tracking link (a return note in the
+    footer, below the link, does no harm); no single link whose path, own text or the
+    ``LINK_CONTEXT`` before it names one. Each number once, under its first carrier; at most
+    ``LINK_NUMBERS_MAX``, from the first ``LINKS_READ_MAX`` links. Links are not followed.
+    """
+    if _goes_back_or_out(subject(msg)):
+        return []
+    found: dict[str, str] = {}
+    read = 0
+    for text, links in link_positions(msg):
+        first = True
+        for link, position, own in links:
+            read += 1
+            if read > LINKS_READ_MAX:
+                return [(c, n) for n, c in found.items()]
+            try:
+                url = urlsplit(link)
+                host = (url.hostname or "").lower()
+            except ValueError:
+                continue
+            values = _link_values(url)
+            if not values:
+                continue
+            if first:
+                first = False
+                if _goes_back_or_out(text, position):
+                    break
+            context = text[max(position - LINK_CONTEXT, 0) : position]
+            if _LINK_RETURN.search(f"{url.path} {context} {own}"):
+                continue
+            known = _link_carrier(host)
+            for value in values:
+                if known and known[1].fullmatch(value):
+                    hits = [(known[0], value)]
+                else:
+                    hits = find_numbers(f"Sendungsnummer: {value}", dpd)
+                for carrier, number in hits:
+                    found.setdefault(number, carrier)
+                    if len(found) >= LINK_NUMBERS_MAX:
+                        return [(c, n) for n, c in found.items()]
+    return [(c, n) for n, c in found.items()]
+
+
 def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
     """Any other mail: only numbers that are safe on their own.
 
@@ -687,7 +808,9 @@ def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
 
     Some shops write the number only into the HTML part and leave it out of (or turn it
     into a link in) the plain one (Shopify, issue #92): when the plain text names no
-    number, the text of the HTML part is read as well.
+    number, the text of the HTML part is read as well. When the text names none at all, the
+    links are read (``link_numbers``): Thalia writes the number only into the link to its
+    tracking page.
     """
     text = f"{subject(msg)}\n{body_text(msg)}"
     if not find_numbers(text, "labelled") and (html := html_body_text(msg)):
@@ -701,6 +824,10 @@ def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
         dpd = "labelled"
     else:
         dpd = None
+    numbers = find_numbers(text, dpd)
+    if not numbers:
+        # nothing in the text: the number may sit only in a tracking link (Thalia, rebuy)
+        numbers = link_numbers(msg, dpd)
     forwarded = is_forwarded(msg)
     named = domain in KNOWN_SENDER_DOMAINS and not forwarded
     title = company_name(display) if named and display else None
@@ -708,5 +835,5 @@ def parse_generic(msg: EmailMessage) -> list[MailUpdate]:
         title = _galaxus_title(text)
     return [
         MailUpdate(number=number, carrier=carrier, status=None, sent_at=sent, title=title)
-        for carrier, number in find_numbers(text, dpd)
+        for carrier, number in numbers
     ]
