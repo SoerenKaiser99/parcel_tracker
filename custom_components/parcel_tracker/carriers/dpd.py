@@ -21,12 +21,14 @@ import aiohttp
 from ..const import MAX_EVENTS
 from ..models import ParcelStatus, TrackingEvent, TrackingResult
 from .base import BERLIN, Carrier, CarrierUnavailable, Match, NotFound, ParseError, RateLimited
-from .dpd_at import fetch_dpd_at
+from .dpd_at import _MAX_RETRY_AFTER, fetch_dpd_at
 
 DPD_ENTRY_URL = "https://my.dpd.de/redirect.aspx"
 # After mydpd.at refused a request (403, a page instead of JSON, outage): no further request
 # there for this long; the German page is still asked.
 _AT_PAUSE = 15 * 60
+# An unknown parcel is asked again after an hour (the coordinator's "not found" cadence).
+_NOT_FOUND_AGAIN = 60 * 60
 _UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/128.0 Safari/537.36"
@@ -115,7 +117,7 @@ def parse_dpd(page: str, today: date) -> TrackingResult:
 def forwarded_to_austria(url: str) -> bool:
     """my.dpd.de's "go to DPD Austria" page ("forwarding.aspx?…&alpha3=AUT")."""
     lower = url.lower()
-    return "forwarding.aspx" in lower and "alpha3=aut" in lower
+    return "forwarding.aspx" in lower and re.search(r"[?&]alpha3=aut(?:&|$)", lower) is not None
 
 
 class _ForwardedToAustria(Exception):
@@ -166,16 +168,18 @@ class DpdCarrier(Carrier):
         except NotFound:
             if isinstance(at_error, RateLimited):
                 # mydpd.at may know it once it answers again - but the German page may
-                # know it soon, too: ask again within the pause, not after up to a day.
-                wait = at_error.retry_after or _AT_PAUSE
-                raise RateLimited(min(wait, _AT_PAUSE)) from None
+                # know it soon, too: ask again as for any unknown parcel (an hour), not
+                # after up to a day, and not more often than that.
+                wait = at_error.retry_after or _NOT_FOUND_AGAIN
+                raise RateLimited(min(wait, _NOT_FOUND_AGAIN)) from None
             raise
 
     async def _fetch_at(self, number: str) -> TrackingResult:
-        remaining = ceil(self._at_retry_at - monotonic())
+        # (capped: float rounding must not turn a day into a day and a second)
+        remaining = min(ceil(self._at_retry_at - monotonic()), _MAX_RETRY_AFTER)
         if remaining > 0:
             raise RateLimited(remaining)
-        paused = ceil(self._at_paused_until - monotonic())
+        paused = min(ceil(self._at_paused_until - monotonic()), _AT_PAUSE)
         if paused > 0:
             # Not "unavailable" again: the refusal was counted once; ask after the pause.
             raise RateLimited(paused)

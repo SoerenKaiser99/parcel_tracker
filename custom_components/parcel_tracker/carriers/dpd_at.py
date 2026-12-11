@@ -7,9 +7,10 @@ parcel's ``lifecycle`` (status and scans).
 
 One plain request: the integration's own User-Agent, no session, no cookies, no browser
 headers. The site has a bot protection; if it refuses the request (403, a page instead of
-JSON, an outage), the lookup is "unavailable", never "not found", and mydpd.at is left
-alone for a while; a 429 is "rate limited" with the site's Retry-After (at most a day).
-The mails of DPD Austria still tell the status.
+JSON, an outage), ``fetch_dpd_at`` raises "unavailable", never "not found"; a 429 is
+"rate limited" with the site's Retry-After (60 s to a day). What the DPD lookup makes of
+that for each user (German page asked as well, pause, "not found" for German users) is
+decided in ``dpd.DpdCarrier``. The mails of DPD Austria still tell the status.
 
 Of the answer only the lifecycle is read. Sender and recipient fields are never touched.
 """
@@ -25,7 +26,7 @@ from zoneinfo import ZoneInfo
 import aiohttp
 
 from ..const import MAX_EVENTS
-from ..models import ParcelStatus, TrackingEvent, TrackingResult
+from ..models import NO_ETA_STATUSES, ParcelStatus, TrackingEvent, TrackingResult
 from .base import CarrierUnavailable, NotFound, ParseError, RateLimited, has_markup, plain_text
 
 VIENNA = ZoneInfo("Europe/Vienna")
@@ -39,8 +40,8 @@ _HEADERS = {
     "Accept": "application/json",
 }
 
-# lifecycle state names (value 0..5 seen live: ORDER_DATA, ON_THE_WAY, IN_DEPOT, IN_DELIVERY,
-# DELIVERED).
+# lifecycle state names. Seen live (values 0, 2, 3, 4, 5): ORDER_DATA, ON_THE_WAY, IN_DEPOT,
+# IN_DELIVERY, DELIVERED. PICKED_UP (value 1) is assumed from DPD's own wording.
 _STATUS = {
     "ORDER_DATA": ParcelStatus.PRE_TRANSIT,
     "PICKED_UP": ParcelStatus.IN_TRANSIT,
@@ -60,9 +61,6 @@ _BY_VALUE = {
 }
 # Names that mean trouble (failed delivery, return, refusal, damage, loss).
 _PROBLEM_NAMES = (
-    "NOT_DELIVERED",
-    "NOT_COLLECTED",
-    "NOT_PICKED",
     "UNCOLLECT",
     "NEVER_",
     "UNDELIVER",
@@ -73,6 +71,8 @@ _PROBLEM_NAMES = (
     "LOST",
     "EXPIRED",
 )
+# NOT as a word of the name (NOT_DELIVERED, COLLECTION_NOT_POSSIBLE) - not NOTIFICATION.
+_NOT_IN_NAME = re.compile(r"(?:^|_)NOT(?:_|$)")
 _PROBLEM_TEXT = re.compile(
     r"Zustellung nicht möglich|nicht zustellbar|Annahme verweigert|"
     r"R(?:ü|ue)cksendung an|retourniert|zur(?:ü|ue)ck an (?:den )?(?:Absender|Versender)|"
@@ -101,10 +101,13 @@ _COLLECTED = re.compile(
 # "Paket kann (im Paketshop) durch Empfänger abgeholt werden": it waits there. Only for the
 # recipient or a shop/station, never a pickup at the sender, and never negated.
 _READY = re.compile(r"\bkann\b[^;!?]*\babgeholt\s+werden\b", re.I)
-_READY_WHERE = re.compile(r"Empf(?:ä|ae)nger|Paketshop|Pickup|Paketstation|Station", re.I)
+# A text that names a Pickup shop or station (not the recipient: "an Empfänger zugestellt").
+_AT_SHOP_TEXT = re.compile(r"Paketshop|Pickup|Paketstation|Packstation|Abholstation", re.I)
+_READY_WHERE = re.compile(r"Empf(?:ä|ae|a)nger|Paketshop|Pickup|Paketstation|Station", re.I)
 _READY_NOT = re.compile(
     r"\b(?:nicht|nie|niemals|kein|keine|ohne|Versender|Absender|Fahrer|Kurier|alternativ|"
-    r"wenn|falls|gewünscht|ab|erst|morgen)\b",
+    r"wenn|falls|gewünscht|ab(?!\s+sofort\b)|erst|morgen|voraussichtlich|am\s+\d|"
+    r"montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b",
     re.I,
 )
 # A shop name that is the sender's drop-off or the driver's collection, not "waits for you".
@@ -146,10 +149,21 @@ def _entry_status(state: dict[str, Any]) -> ParcelStatus | None:
     name = str(state.get("name") or "").strip().upper()
     raw = str(state.get("text") or "")
     text = unicodedata.normalize("NFC", plain_text(raw))
+    if (
+        any(word in name for word in _PROBLEM_NAMES)
+        or _NOT_IN_NAME.search(name)
+        or _PROBLEM_TEXT.search(text)
+    ):
+        return ParcelStatus.EXCEPTION  # also against a known name ("in delivery", but failed)
+    if name == "DELIVERED":
+        # Known name, but a text that says otherwise wins: never close on a contradiction
+        # (a problem text was already handled above). Any shop word keeps it open - rather
+        # a parcel that stays "awaiting pickup" than one closed by mistake.
+        if _AT_SHOP_TEXT.search(text) and not _collected_text(raw, text):
+            return ParcelStatus.AWAITING_PICKUP  # "im Pickup Paketshop zugestellt"
+        return ParcelStatus.DELIVERED
     if name in _STATUS:
         return _STATUS[name]
-    if any(word in name for word in _PROBLEM_NAMES) or _PROBLEM_TEXT.search(text):
-        return ParcelStatus.EXCEPTION
     if _collected_text(raw, text):
         return ParcelStatus.DELIVERED
     if _AT_SHOP.search(name):
@@ -235,14 +249,14 @@ def parse_dpd_at(parcel: dict[str, Any]) -> TrackingResult:
     scans.sort(key=lambda scan: (scan[0], _STAGE.get(scan[1], -1), scan[4]), reverse=True)
     status = next((s for _, s, _, _, _ in scans if s is not None), ParcelStatus.UNKNOWN)
     day, start, end = _predict(lifecycle.get("predict"))
-    open_parcel = status not in (ParcelStatus.DELIVERED, ParcelStatus.AWAITING_PICKUP)
+    open_parcel = status not in NO_ETA_STATUSES
     events = [TrackingEvent(timestamp=t, text=x, location=p) for t, _, x, p, _ in scans][
         :MAX_EVENTS
     ]
     info = lifecycle.get("state_info")
     return TrackingResult(
         status=status,
-        status_text=plain_text(info).strip() or None if isinstance(info, str) else None,
+        status_text=(plain_text(info).strip() or None) if isinstance(info, str) else None,
         eta_date=day if open_parcel else None,
         eta_from=start if open_parcel else None,
         eta_to=end if open_parcel else None,
@@ -294,7 +308,9 @@ async def fetch_dpd_at(number: str) -> TrackingResult:
         raise CarrierUnavailable(str(err)) from err
     if isinstance(body, dict) and body.get("state") == "failure" and not body.get("data"):
         # A well-formed answer without the parcel: DPD Austria does not know the number
-        # (seen live 2026-11-24 for a parcel of Österreichische Post with 14 digits).
+        # (seen live 2026-11-24 for a parcel of Österreichische Post with 14 digits). One
+        # observation; should the bot protection ever answer in this shape, it would read
+        # as "not found" - an accepted risk.
         raise NotFound(number)
     if not isinstance(body, dict) or body.get("state") != "success":
         raise CarrierUnavailable("DPD AT refused the search")
