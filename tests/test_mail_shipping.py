@@ -11,6 +11,7 @@ from custom_components.parcel_tracker.mail.apply import apply_update
 from custom_components.parcel_tracker.mail.base import at, sent_at
 from custom_components.parcel_tracker.mail.shipping import (
     AMAZON_DHL_NAME,
+    LINK_NUMBERS_MAX,
     parse_dhl_mail,
     parse_generic,
     parse_ups_mail,
@@ -1220,3 +1221,101 @@ def test_generic_prefers_the_number_in_the_text_over_links():
         "Shop <info@example.org>",
     )
     assert [u.number for u in parse_generic(msg)] == ["00340999999999999917"]
+
+
+# A valid GS1 SSCC that is no DHL "00340…" number (check digit 5 fits).
+_SSCC = "00999999999999999995"
+
+
+def _generic_numbers(msg: EmailMessage) -> list[tuple[str, str]]:
+    return [(u.carrier, u.number) for u in parse_mail(msg).updates]
+
+
+def test_link_numbers_never_take_a_return_named_in_the_text():
+    # the text names the number as a return's: the link to it must not bring it back
+    html = (
+        f"<p>Retouren-Trackingnummer: {_SSCC}</p>"
+        f'<a href="https://www.dhl.de/de/privatkunden.html?piececode={_SSCC}">Verfolgen</a>'
+    )
+    msg = _html_msg("Deine Bestellung", html, "Shop <info@example.org>")
+    assert _generic_numbers(msg) == []
+
+
+@pytest.mark.parametrize(
+    "subject",
+    ["Ihr Retourenetikett", "Ihre Rücksendung ist angekommen", "Dein Versandlabel", "Return label"],
+)
+def test_link_numbers_never_for_a_return_or_label_subject(subject):
+    html = (
+        '<a href="https://www.dhl.de/de/privatkunden.html?piececode=999999999901">x</a>'
+        '<a href="https://www.myhermes.de/empfangen/sendungsverfolgung/?trackingNumber='
+        '09999999999901">Sendung verfolgen</a>'
+    )
+    msg = _html_msg(subject, html, "Marktplatz <noreply@example.org>")
+    assert _generic_numbers(msg) == []
+
+
+def test_link_numbers_skip_a_return_link_on_the_shop_page():
+    html = (
+        f'<a href="https://shop.example.org/retoure?sendungsnummer={_SSCC}">Status</a>'
+        "<p>Ihre Rücksendung:</p>"
+        '<a href="https://www.dhl.de/x?piececode=999999999901">Sendung verfolgen</a>'
+    )
+    msg = _html_msg("Neuigkeiten zu Ihrer Bestellung", html, "Shop <info@example.org>")
+    assert _generic_numbers(msg) == []
+
+
+def test_link_numbers_ignore_click_ids_of_newsletters():
+    # "trackingId", "tracking", "parcel" name ids of newsletters, not parcels
+    html = (
+        "<p>Versand mit DHL oder DPD</p>"
+        '<a href="https://shop.example.org/angebot?trackingId=20261210123456">Zum Angebot</a>'
+        '<a href="https://shop.example.org/angebot?parcel=20261210123456">x</a>'
+    )
+    assert _generic_numbers(_html_msg("Unsere Angebote", html, "Shop <news@example.org>")) == []
+    html = '<a href="https://www.dhl.de/de/aktion.html?tracking=999999999901">Mehr</a>'
+    msg = _html_msg("Neu bei DHL", html, "DHL <news@newsletter.dhl.de>")
+    assert _generic_numbers(msg) == []
+
+
+def test_link_numbers_take_each_number_once_and_at_most_five():
+    html = (
+        "<p>Versand mit DPD</p>"
+        '<a href="https://www.myhermes.de/s?trackingNumber=09999999999901">Verfolgen</a>'
+        '<a href="https://shop.example.org/t?sendungsnummer=09999999999901">Verfolgen</a>'
+    )
+    msg = _html_msg("Versand", html, "Shop <info@example.org>")
+    assert [(u.carrier, u.number) for u in parse_generic(msg)] == [("hermes", "09999999999901")]
+    html = "".join(
+        f'<a href="https://www.dhl.de/x?piececode={999999999900 + i}">Verfolgen</a>'
+        for i in range(20)
+    )
+    msg = _html_msg("Versand", html, "Shop <info@example.org>")
+    assert len(parse_generic(msg)) == LINK_NUMBERS_MAX
+
+
+def test_link_numbers_drop_a_sentence_mark_after_a_plain_link():
+    msg = _msg(
+        "Versand",
+        "Ihr Paket: https://www.dhl.de/de/privatkunden.html?piececode=999999999901.",
+        "Shop <info@example.org>",
+    )
+    assert [(u.carrier, u.number) for u in parse_generic(msg)] == [("dhl", "999999999901")]
+
+
+def test_link_numbers_read_the_outlook_button_of_a_mail():
+    # Thalia: the tracking link sits only in Outlook's own button (a conditional comment),
+    # the visible button goes through a redirect
+    html = (
+        "<p>Ihre Bestellung ist auf dem Weg.</p>"
+        "<!--[if mso]><v:roundrect href=\"https://www.thalia.de/sendungsverfolgung"
+        "?sendungsnummer=00340999999999999917&amp;plz=99999\"><center>Sendungsverfolgung"
+        "</center></v:roundrect><![endif]-->"
+        '<!--[if !mso]><!--><a href="https://click.example.org/abc123">Sendungsverfolgung</a>'
+        "<!--<![endif]-->"
+        "<!-- a plain comment href=\"https://www.dhl.de/x?piececode=999999999901\" -->"
+    )
+    msg = _html_msg("Geplanter Liefertermin | Auftrag 9999999999", html, "Shop <info@example.org>")
+    assert [(u.carrier, u.number) for u in parse_generic(msg)] == [
+        ("dhl", "00340999999999999917")
+    ]

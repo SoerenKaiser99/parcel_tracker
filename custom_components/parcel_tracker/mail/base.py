@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -10,7 +11,6 @@ from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from typing import Literal
-from urllib.parse import parse_qs, urlsplit
 
 from ..carriers.base import BERLIN
 from ..models import MORE_ITEMS, OrderItem, ParcelStatus
@@ -312,73 +312,81 @@ def part_links(part: EmailMessage) -> list[str]:
     return parser.found
 
 
-# Some shops write the tracking number only into a link to their own (or the carrier's)
-# tracking page, as a query value: "thalia.de/sendungsverfolgung?sendungsnummer=00340…".
-# Only a value under a key that names a tracking number counts (whole key, any case).
-_LINK_NUMBER_KEY = re.compile(
-    r"sendungs-?(?:nummer|nr|id)|paket-?(?:nummer|nr)"
-    r"|tracking-?(?:number|nummer|nr|no|id|code)?|track(?:num|no|id)"
-    r"|piececode|idc|parcel-?(?:number|no|id)?|shipment-?(?:number|no|id)",
-    re.IGNORECASE,
-)
-# A link to a carrier's own tracking page names the carrier: there a number counts in the
-# forms that carrier's ``matches`` accepts, also the ones that are ambiguous on their own
-# (12 digits at DHL, 14 at DPD). GLS is left out: its links add a check digit (``gls.py``).
-_LINK_CARRIERS = (
-    (
-        "dhl",
-        ("dhl.de", "dhl.com", "deutschepost.de"),
-        re.compile(r"\d{12}|00340\d{15}|JJD\d{12,24}"),
-    ),
-    ("dpd", ("dpd.de", "dpd.com", "dpdgroup.com"), re.compile(r"\d{14}")),
-    ("hermes", ("myhermes.de", "hermesworld.com"), re.compile(r"\d{14}|H\d{19}")),
-    ("ups", ("ups.com",), re.compile(r"1Z[0-9A-Z]{16}")),
-)
-# DPD's tracking page carries the number in the path: my.dpd.de/status/…/parcel/<14 digits>
-_DPD_LINK_PATH = re.compile(r"/parcel/(\d{14})(?!\w)")
+# How much visible text before a link counts as its context ("Retouren-Trackingnummer: …").
+LINK_CONTEXT = 80
 
 
-def _link_carrier(host: str) -> tuple[str, re.Pattern[str]] | None:
-    for carrier, domains, form in _LINK_CARRIERS:
-        if any(host == domain or host.endswith(f".{domain}") for domain in domains):
-            return carrier, form
-    return None
+_COMMENT_HREF = re.compile(r"""\bhref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 
 
-def link_numbers(msg: EmailMessage, dpd: DpdMode = None) -> list[tuple[str, str]]:
-    """Tracking numbers in the links of ``msg`` as (carrier, number), first link first.
+class _LinkContexts(HTMLParser):
+    """The links (``<a href>``) of an HTML text, each with the visible text right before it
+    and its own text."""
 
-    A value under a tracking-number key (and the number in the path of a DPD link) counts:
-    - in a link to a carrier's tracking page, in any form that carrier uses;
-    - in any other link (a shop's own page) only as ``find_numbers`` takes it, so an SSCC
-      still needs its check digit and 14 digits a DPD hint (``dpd``).
-    Links are not followed.
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found: list[tuple[str, str]] = []
+        self.text = ""
+        self._open: list[tuple[str | None, int]] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _SKIP_TAGS:
+            self._skip += 1
+        elif tag == "a":
+            href = next((value for name, value in attrs if name == "href" and value), None)
+            self._open.append((href, len(self.text)))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _SKIP_TAGS:
+            self._skip = max(self._skip - 1, 0)
+        elif tag == "a" and self._open:
+            self._add(*self._open.pop())
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip:
+            self.text += f" {data}"
+
+    def handle_comment(self, data: str) -> None:
+        # Outlook's own button (``<!--[if mso]><v:roundrect href="…">``): some shops (Thalia)
+        # write the tracking link only there and send the visible button through a redirect.
+        if data.lstrip().lower().startswith("[if"):
+            for href in _COMMENT_HREF.findall(data):
+                self._add(html.unescape(href), len(self.text))
+
+    def _add(self, href: str | None, start: int) -> None:
+        if href:
+            self.found.append((href.strip(), self.text[max(start - LINK_CONTEXT, 0) :]))
+
+    def close(self) -> None:
+        super().close()
+        while self._open:  # a link left open runs to the end of the text
+            self._add(*self._open.pop())
+
+
+def link_contexts(msg: EmailMessage) -> list[tuple[str, str]]:
+    """(link, context) of every text part: the link's own text and the text before it.
+
+    A link in a text/plain part loses a sentence mark it ends with ("…?piececode=1234.").
     """
     found: list[tuple[str, str]] = []
     for part in msg.walk():
-        if part.get_content_type() not in ("text/plain", "text/html"):
-            continue
-        for link in part_links(part):
-            try:
-                url = urlsplit(link.strip())
-                host = (url.hostname or "").lower()
-            except ValueError:
-                continue
-            values = [
-                value.strip()
-                for key, values in parse_qs(url.query).items()
-                if _LINK_NUMBER_KEY.fullmatch(key.strip())
-                for value in values
+        kind = part.get_content_type()
+        if kind == "text/plain":
+            content = _content(part)
+            found += [
+                (m.group(0).rstrip(".,;:!?"), content[max(m.start() - LINK_CONTEXT, 0) : m.start()])
+                for m in _PLAIN_LINK.finditer(content)
             ]
-            if match := _DPD_LINK_PATH.search(url.path):
-                values.append(match.group(1))
-            known = _link_carrier(host)
-            for value in values:
-                if known and known[1].fullmatch(value):
-                    found.append((known[0], value))
-                else:
-                    found += find_numbers(f"Sendungsnummer: {value}", dpd)
-    return list(dict.fromkeys(found))
+        elif kind == "text/html":
+            parser = _LinkContexts()
+            try:
+                parser.feed(_content(part))
+                parser.close()
+            except (AssertionError, ValueError):  # broken markup: what was read so far
+                pass
+            found += parser.found
+    return found
 
 
 def body_text(msg: EmailMessage) -> str:
