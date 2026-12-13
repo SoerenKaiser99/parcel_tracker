@@ -5,7 +5,7 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 ## Was die Integration kann
 
 - **DHL:** Live-Status über die offizielle API mit eigenem, kostenlosem Key. Ohne Key kommen DHL-Pakete aus den DHL-Mails.
-- **DPD, GLS, Hermes, Hermes Einrichtungs Service (HES):** Live-Status über die öffentlichen Sendungsverfolgungen, ohne Zugangsdaten.
+- **DPD (Deutschland, Österreich), GLS, Hermes, Hermes Einrichtungs Service (HES):** Live-Status über die öffentlichen Sendungsverfolgungen, ohne Zugangsdaten.
 - **Österreichische Post:** Live-Status über die öffentliche Sendungsabfrage, ohne Zugangsdaten.
 - **UPS:** Status aus UPS-Mails, live über die offizielle UPS-Track-API mit eigenem Entwicklerzugang (braucht ein UPS-Konto mit Abrechnung; mit Monatsbudget).
 - **17track (optional):** ergänzt Ort, Zeitfenster und Verlauf und verfolgt Paketdienste ohne eigene Anbindung, nur auf ausdrücklichen Wunsch.
@@ -23,10 +23,10 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 - **Sensoren:** `sensor.paket_<nummer>` pro Paket, `sensor.pakete_heute` und vier Zählsensoren (unterwegs, möglich, zugestellt heute, abholbereit).
 - **Kalender:** `calendar.pakete` mit den erwarteten Zustellterminen.
 - **Schalter:** `switch.paket_tracker_geschenkmodus` für den Geschenkmodus.
-- **Dienste:** `add_parcel`, `remove_parcel`, `rename_parcel`, `mark_delivered`, `refresh`, `track_17track`, `set_gift`, `set_owner` und `set_tracking_number`.
+- **Dienste:** `add_parcel`, `remove_parcel`, `rename_parcel`, `mark_delivered`, `refresh`, `track_17track`, `set_gift`, `set_owner`, `set_tracking_number` und `set_outgoing`.
 - **Event und Auslöser:** das Event `parcel_tracker_status_changed`, das Event `parcel_tracker_parcel_added` für neue Pakete und elf Auslöser im Automations-Editor ohne YAML.
 - **Einfuhrabgaben (Zoll):** Betrag und Barzahlung aus der DHL-Mail am Zustelltag auf der Karte und in der Benachrichtigung.
-- **Versendete Pakete:** ein DHL-Einlieferungsbeleg legt ein Paket als versendet an (Schild „Versendet“, `outgoing`), außerhalb aller Zähler, mit einer Meldung bei Zustellung.
+- **Versendete Pakete:** ein DHL-Einlieferungsbeleg legt ein Paket als versendet an (Schild „Versendet“, `outgoing`), außerhalb aller Zähler, mit einer Meldung bei Zustellung. Auf der Karte und mit `set_outgoing` lässt sich jedes Paket von Hand als versendet markieren.
 - **Mehrere Bestellungen in einem Paket:** stehen auf der Karte als eine Zeile, mit „Erhalten“ fürs ganze Paket.
 - **Abholbereit:** Packstation, Filiale und PaketShop mit Abholort und letztem Abholtag.
 - **Zustell-Codes (optional):** Einmalpasswörter aus Amazon-Mails, verdeckt auf der Karte, nie gespeichert und in keinem Attribut (der Sensor zeigt nur `has_delivery_code`).
@@ -36,6 +36,14 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 - **Doku und Demo:** eine Doku-Seite mit Rezepten und eine Demo-Karte mit erfundenen Paketen.
 
 ## Versionen
+
+### v0.3.70 (2026-12-13)
+
+- **DPD Österreich:** Pakete mit Land „Österreich“ werden live über die öffentliche Paketsuche von mydpd.at abgefragt (nur die Nummer, kein Konto), mit Status, Verlauf und Abholung im Paketshop, dazu dem Zeitfenster, falls mydpd.at eines nennt. Leitet my.dpd.de ein Paket nach Österreich weiter, fragt die Integration dort nach. Nur „vom Empfänger abgeholt“ oder DPDs eigener Status „zugestellt“ schließen ein Paket; eine Abholung beim Versender nie. Für Nutzer in Deutschland ändert sich nichts. Danke an blizzard7987. ([PR #102](https://github.com/SoerenKaiser99/parcel_tracker/pull/102), [PR #107](https://github.com/SoerenKaiser99/parcel_tracker/pull/107))
+- **Sendungsnummer aus Tracking-Links:** Nennt eine Versandmail eines unbekannten Shops die Nummer nur im Link „Sendung verfolgen“ (zu DHL, DPD, Hermes, UPS oder zur Seite des Shops), liest der Import sie dort heraus. Aufgerufen wird kein Link. Rücksende- und Verkaufsmails (Retoure, Erstattung, „Dein Artikel wurde verkauft“) legen kein Paket an. Danke an Totenhose. ([PR #105](https://github.com/SoerenKaiser99/parcel_tracker/pull/105))
+- **Versendete Pakete von Hand:** Beim Hinzufügen auf der Karte gibt es „Erwarte ich“ / „Habe ich verschickt“, im aufgeklappten Paket den Knopf „Als versendet markieren“ bzw. „Als erwartet markieren“. Neu sind das Feld `outgoing` bei `add_parcel` und der Dienst `set_outgoing`. Eine so gewählte Richtung dreht keine spätere Mail zurück. Mit der Kartenoption `show_outgoing` bleibt die Karte bei `show: active` sichtbar, solange ein versendetes Paket unterwegs ist. ([Issue #101](https://github.com/SoerenKaiser99/parcel_tracker/issues/101))
+- **Karte `show: soon`:** Die Karte erscheint erst, wenn ein Paket heute, morgen oder übermorgen kommen kann, ohne bekannten Tag unterwegs ist, in Zustellung oder abholbereit ist oder heute zugestellt wurde. Eine Bestellung, die erst in Wochen kommt, hält sie nicht mehr sichtbar.
+- **AliExpress:** Weitere Schritte werden erkannt (Lager verlassen, Sortierzentrum erreicht, Export- und Importverzollung, an Fluggesellschaft übergeben, beim Zoll). Eine Bestellung, die schon unterwegs ist, fällt nicht mehr auf „Bestellt“ zurück, wenn der Paketdienst die Nummer nur als angekündigt kennt. ([Issue #76](https://github.com/SoerenKaiser99/parcel_tracker/issues/76))
 
 ### v0.3.69 (2026-11-29)
 
