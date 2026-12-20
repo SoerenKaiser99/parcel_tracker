@@ -29,6 +29,18 @@ Abgefragt wird über die offizielle API „Shipment Tracking – Unified“. Die
 
 **Der Key ist optional – nicht darauf versteifen.** DHL prüft jeden Antrag selbst. Ohne passende Angaben wird er manchmal abgelehnt. Wer keinen Key bekommt, verliert wenig: siehe [Kein Key? Dann die DHL-Mails](#kein-key-dann-die-dhl-mails).
 
+### Neue Keys: Stand Dezember 2026
+
+DHL vergibt derzeit kaum neue Keys. Nutzer haben im Dezember 2026 gemeldet ([Issue #108](https://github.com/SoerenKaiser99/parcel_tracker/issues/108)):
+
+- Der DHL-Support lehnt neue Anträge ab, wegen des hohen Anfragevolumens und wegen Missbrauchs der Schnittstelle. Wer einen geschäftlichen Grund hat, soll im Help Center des Entwicklerportals ein Ticket stellen.
+- Bei manchen zeigt die Auswahl die API „Shipment Tracking – Unified“ nicht mehr an.
+- developer.dhl.com antwortete zeitweise mit „403 Forbidden“.
+
+Die Integration fragt DHL weiter über „Shipment Tracking – Unified“ ab. Dass DHL diese Schnittstelle abschaltet, ist uns nicht bekannt. Eine andere API (z. B. „Parcel DE …“) bringt nichts, die Integration kann sie nicht nutzen.
+
+Ohne neuen Key kommt der Status aus den DHL-Mails: [Kein Key? Dann die DHL-Mails](#kein-key-dann-die-dhl-mails). Pakete ohne passende Mail kannst du zusätzlich über 17track holen: [17track](#17track-optional).
+
 ### DHL-API-Key anlegen
 
 1. Auf [developer.dhl.com](https://developer.dhl.com) ein Konto anlegen oder anmelden – am besten mit einer E-Mail-Adresse unter eigener Domain (siehe unten).
