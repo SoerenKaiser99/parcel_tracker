@@ -115,6 +115,17 @@ def test_postcode_note_names_dhl_and_gls():
     assert german.endswith("liefert DHL zusätzliche Details und GLS den Sendungsverlauf.")
 
 
+def test_setup_text_says_dhl_hardly_hands_out_new_keys():
+    """Issue #108: DHL refuses most new key requests; the setup text must not promise one."""
+    english = "DHL currently approves hardly any new keys; the DHL mails are enough."
+    for name, phrase in (
+        ("strings.json", english),
+        ("translations/en.json", english),
+        ("translations/de.json", "DHL vergibt derzeit kaum neue Keys; die DHL-Mails reichen."),
+    ):
+        assert phrase in _load(name)["config"]["step"]["user"]["description"], name
+
+
 def test_switch_translations_present():
     """Switching off is the explicit switch; no text says "leave empty to switch off"."""
     labels = {"strings.json": ("Mail import enabled", "UPS API enabled"),
