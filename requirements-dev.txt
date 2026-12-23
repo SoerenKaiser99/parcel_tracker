@@ -1,3 +1,7 @@
 pytest-homeassistant-custom-component
 aioresponses
 ruff
+# habluetooth 10 entfernt habluetooth.util.recover_adapter, das Fixture
+# mock_bluetooth_adapters aus pytest-homeassistant-custom-component patcht es
+# noch. Pin entfernen, sobald das Testpaket habluetooth 10 unterstützt.
+habluetooth<10
