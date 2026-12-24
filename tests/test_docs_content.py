@@ -1149,6 +1149,7 @@ def test_docs_explain_aliexpress_and_apples_relay():
     ))
     relay = _section(MAIL, "Apple „E-Mail-Adresse verbergen“")
     assert "@privaterelay.appleid.com" in relay
+    assert "`no-reply_at_gls-pakete_de_…@icloud.com`" in relay  # iCloud+ (#116)
     assert "`…@deals.aliexpress.com`" in _section(MAIL, "Was mit den Mails im Postfach passiert")
     unconfirmed = _section(STATUS, "Umgesetzt, aber noch nicht bestätigt")
     assert "| AliExpress-Mails (" in unconfirmed and "„E-Mail-Adresse verbergen“" in unconfirmed

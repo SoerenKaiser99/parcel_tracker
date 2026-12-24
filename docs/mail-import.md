@@ -225,9 +225,9 @@ Die Mails bleiben dabei in deinem Gmail-Posteingang, das Paket-Postfach bekommt 
 
 ### Apple „E-Mail-Adresse verbergen“
 
-Hast du dich bei einem Shop mit einer verborgenen Adresse angemeldet, kommen dessen Mails über Apples Relay. Als Absender steht dann z. B. `transaction_at_notice_aliexpress_com_…@privaterelay.appleid.com`.
+Hast du dich bei einem Shop mit einer verborgenen Adresse angemeldet, kommen dessen Mails über Apples Relay. Als Absender steht dann z. B. `transaction_at_notice_aliexpress_com_…@privaterelay.appleid.com`. Bei iCloud+ kommt derselbe Aufbau auch mit `@icloud.com`, z. B. `no-reply_at_gls-pakete_de_…@icloud.com`.
 
-- Der Import erkennt solche Mails wie die des ursprünglichen Absenders, bei allen Shops und Paketdiensten aus der Liste oben.
+- Der Import erkennt solche Mails wie die des ursprünglichen Absenders, bei allen Shops und Paketdiensten aus der Liste oben. Normale `@icloud.com`-Absender bleiben, wie sie sind.
 - In der Filterregel brauchst du dafür die Relay-Adresse, so wie sie in der Mail steht (sie ist bei jedem anders), oder eine Regel auf den Betreff.
 
 ## Von Hand weiterleiten
