@@ -666,8 +666,11 @@ def domain_of(address: str) -> str:
 
 
 # Apple "Hide My Email" ("E-Mail-Adresse verbergen") passes a sender's mails on from
-# "<local>_at_<domain, dots as underscores>_<id>_<id>@privaterelay.appleid.com".
+# "<local>_at_<domain, dots as underscores>_<id>_<id>@privaterelay.appleid.com"; behind
+# iCloud+ "E-Mail-Adresse verbergen" the same shape comes from "@icloud.com" (#116).
 RELAY_DOMAIN = "privaterelay.appleid.com"
+ICLOUD_RELAY_DOMAIN = "icloud.com"
+RELAY_DOMAINS = frozenset({RELAY_DOMAIN, ICLOUD_RELAY_DOMAIN})
 _RELAY_AT = "_at_"
 _RELAY_LABEL = re.compile(r"[a-z0-9-]+")
 _RELAY_ID = re.compile(r"[a-z0-9]+")
@@ -696,15 +699,16 @@ def _relay_domain(domain: str) -> bool:
 def unrelay(address: str) -> str:
     """The original sender of an address of Apple's mail relay, else the address as it is.
 
-    "noreply_at_dhl_de_<id>_<id>@privaterelay.appleid.com" -> "noreply@dhl.de". Strict: only
-    that relay domain, only the "_at_" shape with two id tokens behind the domain, and the
+    "noreply_at_dhl_de_<id>_<id>@privaterelay.appleid.com" -> "noreply@dhl.de", the same from
+    "@icloud.com" (iCloud+). Strict: only those relay domains (no sub-domains), only the
+    "_at_" shape with two id tokens behind the domain, and the
     domain must be one of the senders the parsers know (or a sub-domain of one). An
     underscore may be a dot of the original or part of its local part, so nothing is
     replaced blindly: the domain is checked against the known ones, and a local part is
     spelled the way the known address of that domain spells it ("no_reply" -> "no.reply").
     """
     local, _, domain = address.strip().lower().rpartition("@")
-    if domain != RELAY_DOMAIN:
+    if domain not in RELAY_DOMAINS:
         return address
     # ("_at_" may stand in the local part too: the last one that fits is the "@")
     for cut in reversed([found.start() for found in re.finditer(_RELAY_AT, local)]):

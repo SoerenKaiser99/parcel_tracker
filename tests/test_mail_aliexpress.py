@@ -731,6 +731,10 @@ def test_dhl_mail_that_names_aliexpress_merges_into_the_open_order():
         (f"ebay_at_ebay_com_{RELAY_IDS}@privaterelay.appleid.com", "ebay@ebay.com"),
         (f"No-Reply_at_primevideo_com_{RELAY_IDS}@PrivateRelay.AppleID.com",
          "no-reply@primevideo.com"),
+        # iCloud+ "E-Mail-Adresse verbergen" passes mails on from @icloud.com (#116)
+        (f"no-reply_at_gls-pakete_de_{RELAY_IDS}@icloud.com", "no-reply@gls-pakete.de"),
+        (f"noreply_at_dhl_de_{RELAY_IDS}@iCloud.com", "noreply@dhl.de"),
+        (f"no_reply_at_amazon_de_{RELAY_IDS}@icloud.com", "no_reply@amazon.de"),
     ],
 )
 def test_unrelay_gives_the_original_sender(relayed, original):
@@ -753,6 +757,14 @@ def test_unrelay_gives_the_original_sender(relayed, original):
         f"max_at_example_org_{RELAY_IDS}@privaterelay.appleid.com",
         f"noreply_at_dhl_de_evil_example_{RELAY_IDS}@privaterelay.appleid.com",
         f"noreply_at_notdhl_de_{RELAY_IDS}@privaterelay.appleid.com",
+        # ordinary iCloud addresses and look-alike domains stay as they are (#116)
+        "max.mustermann@icloud.com",
+        "max_at_home@icloud.com",
+        f"max_at_example_org_{RELAY_IDS}@icloud.com",
+        "noreply_at_dhl_de_0a1b2c3d4e@icloud.com",
+        f"noreply_at_dhl_de_{RELAY_IDS}@me.com",
+        f"noreply_at_dhl_de_{RELAY_IDS}@mail.icloud.com",
+        f"noreply_at_dhl_de_{RELAY_IDS}@icloud.com.example.org",
         "",
     ],
 )
@@ -789,6 +801,16 @@ def test_relayed_senders_are_routed_like_the_original():
 
     [u] = parse_mail(_msg("Bestellung 9999999999990901: Paket im Transit", sender_=RELAY)).updates
     assert (u.number, u.carrier) == (ORDER, "aliexpress")
+
+
+def test_a_gls_mail_relayed_from_icloud_is_read_like_the_original():
+    gls = EmailMessage(policy=policy.default)
+    gls["From"] = f"GLS <no-reply_at_gls-pakete_de_{RELAY_IDS}@icloud.com>"
+    gls["Subject"] = "Ihr GLS Paket ist unterwegs"
+    gls["Date"] = "Wed, 07 Oct 2026 08:00:00 +0200"
+    gls.set_content("Paketnummer 12345678901\n")
+    assert sender(gls)[0] == "no-reply@gls-pakete.de"
+    assert known_sender_domain(gls["From"].addresses[0].addr_spec) == "gls-pakete.de"
 
 
 def test_unknown_relayed_sender_is_an_ordinary_unknown_mail():
