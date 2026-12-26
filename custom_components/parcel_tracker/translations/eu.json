@@ -1,0 +1,598 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Parcel Tracker",
+        "description": "DHL API gakoa aukerakoa da: hura gabe, DHL paketeak DHL-ren mezuetatik datoz posta-inportazioaren bidez; harekin, zuzeneko egoera lortzen duzu (tokia, historia, ordu-tartea). Gakoa doakoa da developer.dhl.com webgunean (API \"Shipment Tracking – Unified\"), eta geroago gehi daiteke. Posta-kodeari esker (aukerakoa, adib. 10115), DHL-k xehetasun gehiago ematen ditu eta GLS-k jarraipenaren historia.",
+        "data": {
+          "dhl_api_key": "DHL API gakoa (aukerakoa)",
+          "country": "Herrialdea",
+          "postcode": "Posta-kodea (aukerakoa)",
+          "keep_delivered_days": "Entregatutako paketeak ezkutatzeko epea (egunak)"
+        },
+        "data_description": {
+          "country": "Posta-kodeak zenbat digitu dituen eta GLS-ren zein kontsulta egiten den zehazten du.",
+          "postcode": "Alemania: 5 digitu (adib. 10115). Austria eta Suitza: 4 digitu (adib. 1010).",
+          "keep_delivered_days": "Entregatik aurrera zenbatzen da: 1 balioak 24 orduz mantentzen du paketea. 0 balioak entrega-egunean bakarrik erakusten du; gauerdian desagertzen da."
+        }
+      },
+      "reauth_confirm": {
+        "title": "DHL API gakoa baztertu da",
+        "description": "Sartu DHL API gako baliozko bat.",
+        "data": {
+          "dhl_api_key": "DHL API gakoa"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "DHL-k API gako hau baztertu du.",
+      "cannot_connect": "Ezin izan da DHL-rekin konektatu. Saiatu berriro geroago.",
+      "invalid_postcode": "Sartu 5 digituko posta-kode bat.",
+      "invalid_postcode_4": "Sartu 4 digituko posta-kode bat."
+    },
+    "abort": {
+      "single_instance_allowed": "Parcel Tracker dagoeneko konfiguratuta dago.",
+      "reauth_successful": "API gakoa eguneratu da."
+    },
+    "create_entry": {
+      "default": "Birkargatu orria behin, eta gehitu “Paket Tracker” txartela zure aginte-panelera."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Paket Tracker",
+        "menu_options": {
+          "settings": "Ezarpenak",
+          "persons": "Pertsonak"
+        }
+      },
+      "settings": {
+        "title": "Parcel Tracker aukerak",
+        "data": {
+          "dhl_api_key": "DHL API gakoa (aukerakoa)",
+          "dhl_api_key_remove": "Kendu DHL API gakoa",
+          "track17_api_key": "17track API gakoa (aukerakoa)",
+          "track17_api_key_remove": "Kendu 17track API gakoa",
+          "country": "Herrialdea",
+          "postcode": "Posta-kodea (aukerakoa)",
+          "keep_delivered_days": "Entregatutako paketeak ezkutatzeko epea (egunak)"
+        },
+        "data_description": {
+          "country": "Posta-kodeak zenbat digitu dituen eta GLS-ren zein kontsulta egiten den zehazten du.",
+          "postcode": "Alemania: 5 digitu (adib. 10115). Austria eta Suitza: 4 digitu (adib. 1010).",
+          "keep_delivered_days": "Entregatik aurrera zenbatzen da: 1 balioak 24 orduz mantentzen du paketea. 0 balioak entrega-egunean bakarrik erakusten du; gauerdian desagertzen da.",
+          "dhl_api_key": "Gakorik gabe, DHL paketeak DHL-ren mezuetatik datoz posta-inportazioaren bidez; gakoarekin, zuzeneko egoera lortzen duzu. Utzi hutsik gordetako gakoa mantentzeko.",
+          "dhl_api_key_remove": "Markatu eta gorde, gordetako DHL gakoa ezabatzeko. Markak du lehentasuna, goiko eremuan gako berri bat idatzita egon arren.",
+          "track17_api_key": "api.17track.net webguneko doako gakoa (200 zenbaki, behin bakarrik). Txartelean eskatzen duzunean bakarrik erabiltzen da. Utzi hutsik gordetako gakoa mantentzeko.",
+          "track17_api_key_remove": "Markatu eta gorde, gordetako 17track gakoa ezabatzeko. Markak du lehentasuna, goiko eremuan gako berri bat idatzita egon arren."
+        },
+        "sections": {
+          "privacy": {
+            "name": "Pribatutasuna",
+            "description": "Pakete-mezuetatik zer irakurtzen den eta paketeei nola deitzen zaien. Mezu guztiei aplikatzen zaie, baita IMAP posta-inportaziorik gabe ere.",
+            "data": {
+              "hide_names": "Ezkutatu izenak",
+              "read_otp": "Irakurri entrega-kodeak (behin erabiltzeko pasahitzak)",
+              "plain_names": "Hartu igorleen izenak DHL-ren mezuetatik egiaztatu gabe"
+            },
+            "data_description": {
+              "hide_names": "Paketeei garraiolariaren izena bakarrik ematen zaie (adib. “DHL-Paket”, “Amazon-Bestellung”): txartelean, egutegian, sentsoreetan eta jakinarazpenetan. Aginte-panel partekatu bateko oparietarako. Zuk zeuk idatzitako izena ikusgai geratzen da; gordetako izenak ez dira aldatzen.",
+              "read_otp": "Txartelak kodea erakusten du sakatu eta berretsi ondoren bakarrik. Ez da inoiz historian gordetzen.",
+              "plain_names": "“Ihre … Sendung …” motako DHL mezu baten gaiak bertan agertzen den izena ematen dio paketeari, baita denda txiki edo partikular baten kasuan ere. Hortaz, partikularren izenak txartelean, egutegian, sentsoreetan eta jakinarazpenetan ager daitezke. Lehenespenez desaktibatuta. “Ezkutatu izenak” aukerak du lehentasuna: garraiolariaren izena bakarrik erakusten du."
+            }
+          },
+          "mail": {
+            "name": "Posta-inportazioa (aukerakoa)",
+            "description": "Pakete-mezuak postontzi berezi batetik irakurtzen ditu IMAP bidez. Sartu pakete-mezuak besterik jasotzen ez dituen postontzi bat soilik; inoiz ez zure postontzi nagusia.",
+            "data": {
+              "mail_enabled": "Posta-inportazioa gaituta",
+              "imap_host": "IMAP zerbitzaria",
+              "imap_port": "Ataka",
+              "imap_security": "Konexioa",
+              "imap_user": "Erabiltzaile-izena",
+              "imap_password": "Pasahitza",
+              "imap_folder": "Karpeta",
+              "move_processed": "Eraman prozesatutako mezuak karpetetara",
+              "delete_processed_days": "Ezagututako mezuak ezabatzeko epea (egunak)",
+              "mail_interval": "Postontzia egiaztatzeko maiztasuna (minutuak)"
+            },
+            "data_description": {
+              "mail_enabled": "Desaktibatzean, gordetako erabiltzaile-izena eta pasahitza kentzen dira.",
+              "imap_port": "Ohiko atakak: 993 zifratua, 143 zifratu gabea. Beste konexio bat aukeratzeak ez du ataka aldatzen.",
+              "imap_security": "\"Zifratua (TLS, lehenetsia)\" aukera posta-hornitzaile guztietarako egokia da. Beste biak zure sareko posta-zerbitzari baterako bakarrik dira, adib. ziurtagiri autosinatua duen zerbitzari autoostatatu baterako: Interneteko hornitzaile batekin, pasahitza irakur liteke edo zerbitzariaren nortasuna ordezka liteke.",
+              "imap_user": "Utzi hutsik gordetako erabiltzaile-izena mantentzeko.",
+              "imap_password": "Utzi hutsik gordetako pasahitza mantentzeko.",
+              "imap_folder": "Irakurtzen den postontziko karpeta (hau bakarrik). Mantendu \"INBOX\" paketeetarako postontzi berezi baterako. Zure postontzi nagusiko karpeta batek ere balio du, baina orduan Home Assistant-ek postontzi osoaren pasahitza ezagutzen du. Utzi hutsik gordetako karpeta mantentzeko.",
+              "move_processed": "Paket-Tracker-Verarbeitet eta Paket-Tracker-Nicht-erkannt karpetak.",
+              "delete_processed_days": "Paket-Tracker-Verarbeitet karpetako mezuak behin betiko ezabatzen ditu egun kopuru hori betetzen dutenean (iritsiera-data), gehienez egunean behin. Karpeta hau bakarrik; inoiz ez irakurtzen den karpeta, ezta Paket-Tracker-Nicht-erkannt ere. “Eraman prozesatutako mezuak karpetetara” aukerarekin bakarrik funtzionatzen du. 0 = desaktibatuta."
+            }
+          },
+          "ups": {
+            "name": "UPS zuzeneko egoera (aukerakoa)",
+            "description": "UPS Track API ofizialari galdetzen dio UPS paketeei buruz. Sortu aplikazio bat \"Tracking\" produktuarekin developer.ups.com webgunean, eta sartu haren Client ID eta Secret balioak. Horiek gabe, UPS paketeak mezuetatik bakarrik datoz.",
+            "data": {
+              "ups_enabled": "UPS APIa gaituta",
+              "ups_client_id": "Client ID",
+              "ups_client_secret": "Client secret",
+              "ups_monthly_budget": "Hileko aurrekontua (UPS eskaerak)"
+            },
+            "data_description": {
+              "ups_enabled": "Desaktibatzean, gordetako Client ID eta secret balioak kentzen dira.",
+              "ups_client_id": "Utzi hutsik gordetako Client IDa mantentzeko.",
+              "ups_client_secret": "Utzi hutsik gordetako secret balioa mantentzeko.",
+              "ups_monthly_budget": "0–10000. Agortzen denean, UPS paketeak mezuetatik bakarrik datoz hilabetea amaitu arte. 0 balioak APIa desaktibatzen du."
+            }
+          },
+          "notify": {
+            "name": "Jakinarazpenak (aukerakoa)",
+            "description": "Jakinarazpen bat bidaltzen die aukeratutako helburuei pakete batek egoera aldatzen duenean, automatizaziorik behar izan gabe. Testuak paketea, garraiolaria eta egoera bakarrik aipatzen ditu; ez ditu inoiz entrega-kodea, jarraipen-zenbaki osoa edo helbideak sartzen.",
+            "data": {
+              "notify_enabled": "Jakinarazpenak gaituta",
+              "notify_targets": "Helburuak",
+              "notify_events": "Gertaerak"
+            },
+            "data_description": {
+              "notify_enabled": "Lehen helburuarekin automatikoki aktibatzen da. Desaktibatzean, aukeratutako helburuak kentzen dira.",
+              "notify_targets": "Jakinarazpen-entitateak (adib. zure telefonoko Home Assistant aplikazioa) eta Pushover bezalako jakinarazpen-zerbitzu klasikoak, “Dienst notify.…” gisa zerrendatuta. Helbururik gabe, ez da ezer bidaltzen.",
+              "notify_events": "Jakinaraziko zaizkizun gertaerak."
+            }
+          },
+          "gift": {
+            "name": "Opari modua (aukerakoa)",
+            "description": "Nork ikus dezakeen opari baten barruan zer dagoen.",
+            "data": {
+              "gift_viewers": "Nork ikus ditzake opariak?"
+            },
+            "data_description": {
+              "gift_viewers": "Pertsona hauek bakarrik ikusten dute opari moduan dagoen pakete baten barruan zer dagoen. Hormako tabletek eta haurren telefonoek beren erabiltzailea behar dute Home Assistant-en."
+            }
+          }
+        }
+      },
+      "persons": {
+        "title": "Pertsonak",
+        "description": "Aukeratu pertsona bat haren helbideak eta jakinarazpenak konfiguratzeko. Mezuan pertsonarik aipatzen ez duten edo hainbat pertsona aipatzen dituzten paketeak beheko aukerari dagozkio.",
+        "data": {
+          "configured_person": "Konfiguratutako pertsona",
+          "person": "Pertsona",
+          "default_owner": "Hartzailea argi ez duten paketeen jabea",
+          "shared_addresses": "Helbide partekatuak (guztienak)"
+        },
+        "data_description": {
+          "configured_person": "Aldatu edo kendu hemen konfiguratutako pertsona bat, baita Home Assistant-en jada ez dagoena ere.",
+          "person": "Konfiguratu pertsona berri bat. Utzi biak hutsik beheko eremuak bakarrik gordetzeko.",
+          "default_owner": "Denak (lehen bezala) edo hemen konfiguratutako pertsonetako bat.",
+          "shared_addresses": "Hainbat pertsonari dagozkien helbideak, adib. family@… Helbide hauetara bidalitako paketeak guztienak dira."
+        }
+      },
+      "person": {
+        "title": "Pertsona",
+        "description": "{person} pertsonaren helbideak eta jakinarazpenak.",
+        "data": {
+          "addresses": "Helbideak (bat lerro bakoitzeko)",
+          "notify_targets": "Jakinarazi",
+          "remove": "Kendu pertsona"
+        },
+        "data_description": {
+          "addresses": "Pertsonaren posta-helbidea, haren birbidaltze-helbidea (adib. parcels+name@…) edo igorlearen helbidea eskuz birbidaltzean. Helbide guztiak kentzeko, kendu pertsona.",
+          "notify_targets": "Pertsona honen paketeei buruzko jakinarazpenak hona bakarrik bidaltzen dira. Hutsik: helburu orokorretara.",
+          "remove": "Pertsona honen helbideak eta jakinarazpenak kentzen ditu."
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "DHL-k API gako hau baztertu du.",
+      "cannot_connect": "Ezin izan da DHL-rekin konektatu. Saiatu berriro geroago.",
+      "invalid_postcode": "Sartu 5 digituko posta-kode bat.",
+      "invalid_postcode_4": "Sartu 4 digituko posta-kode bat.",
+      "imap_auth": "Posta-zerbitzariak erabiltzaile-izena edo pasahitza baztertu du.",
+      "imap_cannot_connect": "Ezin izan da posta-zerbitzarira konektatu. Egiaztatu zerbitzariaren izena, ataka eta konexioa.",
+      "imap_certificate": "Ez da onartu posta-zerbitzariaren ziurtagiria. Etxeko sareko zure zerbitzarirako: aukeratu \"Zifratua, ziurtagiria egiaztatu gabe\" konexioa.",
+      "imap_login_disabled": "Posta-zerbitzariak ez du zifratu gabeko saio-hasierarik onartzen. Aukeratu \"Zifratua, ziurtagiria egiaztatu gabe\" (normalean 993 ataka) edo baimendu testu arrunteko saio-hasierak zerbitzarian.",
+      "imap_password_missing": "Sartu postontziaren pasahitza.",
+      "folder_not_found": "Karpeta hau ez dago postontzian.",
+      "host_required": "Sartu zure posta-hornitzailearen IMAP zerbitzaria.",
+      "folder_reserved": "Paket Tracker-ek karpeta honetan artxibatzen ditu mezuak. Aukeratu irakurtzeko beste karpeta bat.",
+      "ups_auth": "UPS-k Client ID edo Secret balioa baztertu du.",
+      "ups_cannot_connect": "Ezin izan da UPS-rekin konektatu. Saiatu berriro geroago.",
+      "ups_secret_missing": "Sartu UPS-ren Client Secret balioa.",
+      "track17_invalid_key": "17track-ek API gako hau baztertu du.",
+      "track17_cannot_connect": "Ezin izan da 17track-ekin konektatu. Saiatu berriro geroago.",
+      "notify_no_target": "Aukeratu gutxienez helburu bat jakinarazpenetarako.",
+      "address_twice": "Helbide bat beste pertsona batena da edo helbide partekatuen artean dago jada.",
+      "address_invalid": "Sarreretako bat ez da posta-helbide bat."
+    }
+  },
+  "issues": {
+    "dhl_auth": {
+      "title": "DHL API gakoa baztertu da",
+      "description": "DHL-k ez du API gakoa onartzen jada. Ireki Parcel Tracker integrazioa eta sartu gako berri bat."
+    },
+    "carrier_broken": {
+      "title": "{carrier} garraiolariaren jarraipenak ez du funtzionatzen",
+      "description": "{carrier} garraiolariari egindako eskaera guztiek huts egin dute 24 orduz. Baliteke garraiolariak bere webgunea aldatu izana. Egiaztatu Parcel Tracker-en eguneratzerik dagoen."
+    },
+    "imap_auth": {
+      "title": "Paketeen postontziko saio-hasiera baztertu da",
+      "description": "Posta-zerbitzariak ez du jada paketeen postontziko saio-hasiera onartzen. Ireki Parcel Tracker-en aukerak eta sartu uneko pasahitza."
+    },
+    "imap_insecure": {
+      "title": "Paketeen postontzia egiaztatutako zifratzerik gabe irakurtzen da",
+      "description": "Paketeen postontzia egiaztatutako zifratzerik gabe irakurtzen da (\"Zifratua, ziurtagiria egiaztatu gabe\" edo \"Zifratu gabe\" konexioa), eta posta-zerbitzariak ez dirudi zure sarekoa denik. Bidean, pasahitza irakur liteke edo zerbitzariaren nortasuna ordezka liteke: erabili konexio hauek zure sarean bakarrik. Aukeratu \"Zifratua (TLS, lehenetsia)\" Parcel Tracker-en aukeretan. Zerbitzaria azkenean zure sarekoa bada, ez ikusi egin ohar honi."
+    },
+    "amazon_unrecognized": {
+      "title": "Ez dira Amazon-en mezuak ezagutu",
+      "description": "Parcel Tracker-ek ezin izan ditu Amazon-en azken 5 mezuak irakurri. Baliteke Amazon-ek mezuen diseinua aldatu izana. Egiaztatu Parcel Tracker-en eguneratzerik dagoen; postontziko mezuak Paket-Tracker-Nicht-erkannt karpetan daude."
+    },
+    "ups_auth": {
+      "title": "UPS kredentzialak baztertu dira",
+      "description": "UPS-k ez ditu jada Client ID edo Secret balioak onartzen. Ireki Parcel Tracker-en aukerak eta egiaztatu. Bitartean, UPS paketeak mezuetatik bakarrik datoz."
+    },
+    "ups_budget": {
+      "title": "UPS hileko aurrekontua agortu da",
+      "description": "Parcel Tracker-ek hilabete honetarako baimendutako UPS eskaera guztiak erabili ditu. UPS paketeak mezuetatik bakarrik datoz hilabetea amaitu arte; ohar hau hileko 1ean desagertzen da. Igo aurrekontua aukeretan, behar izanez gero."
+    },
+    "track17_auth": {
+      "title": "17track API gakoa baztertu da",
+      "description": "17track-ek ez du jada API gakoa onartzen. Parcel Tracker-ek ez dio 17track-i eskaerarik egingo aukeretan gako baliozko bat sartu arte edo integrazioa birkargatu arte."
+    },
+    "track17_quota_low": {
+      "title": "17track kuota ia agortuta",
+      "description": "17track zenbakietatik {remain} bakarrik geratzen zaizkizu. 17track-era bidaltzen duzun pakete bakoitzak bat erabiltzen du; dagoeneko bidalitako paketeak eguneratzen jarraitzen dute."
+    },
+    "track17_quota_exhausted": {
+      "title": "17track kuota agortuta",
+      "description": "17track zenbaki guztiak erabili dira. Ezin da pakete berririk bidali 17track-era; dagoeneko bidalitako paketeak eguneratzen jarraitzen dute."
+    },
+    "card_resource_yaml": {
+      "title": "Gehitu Paket Tracker txartela aginte-panelaren baliabideetara",
+      "description": "Aginte-panelaren baliabideak YAML bidez kudeatzen dira; beraz, Parcel Tracker-ek ezin du bere txartela berak gehitu. Gehitu sarrera hau (lehengo `/local/parcel_tracker/…` sarrera bat ordezkatuz, baldin badago) configuration.yaml fitxategiko `lovelace:` → `resources:` atalean, eta berrabiarazi Home Assistant:\n\n```yaml\n- url: {url}\n  type: module\n```\n\nOhar hau desagertu egiten da txartela bertan zerrendatuta dagoenean."
+    }
+  },
+  "exceptions": {
+    "gift_mode_not_allowed": {
+      "message": "Opariak ikus ditzakeen norbaitek bakarrik desaktiba dezake opari modua."
+    },
+    "gift_not_allowed": {
+      "message": "Opariak ikus ditzakeen norbaitek bakarrik egin dezake opari bat berriro ikusgai."
+    },
+    "gift_remove_not_allowed": {
+      "message": "Opariak ikus ditzakeen norbaitek bakarrik ezaba dezake opari bat."
+    },
+    "gift_rename_not_allowed": {
+      "message": "Opariak ikus ditzakeen norbaitek bakarrik alda diezaioke izena opari bati."
+    },
+    "gift_owner_not_allowed": {
+      "message": "Opariak ikus ditzakeen norbaitek bakarrik alda dezake opari baten jabea."
+    },
+    "gift_tracking_not_allowed": {
+      "message": "Opariak ikus ditzakeen norbaitek bakarrik gehi diezaioke jarraipen-zenbaki bat opari bati."
+    },
+    "gift_outgoing": {
+      "message": "Bidalitako pakete bat ezin da opari bat izan."
+    },
+    "outgoing_order": {
+      "message": "Denda-eskaera bat ezin da bidalitzat markatu."
+    },
+    "owner_unknown": {
+      "message": "Pertsona hau ez dago konfiguratuta Paket Tracker-en."
+    },
+    "gift_target": {
+      "message": "Eman jarraipen-zenbaki bat edo aukeratu entregatu gabeko pakete guztiak."
+    },
+    "gift_for_unknown": {
+      "message": "Aukeratu lehendik dauden pertsonak gift_for eremurako."
+    },
+    "gift_for_no_gift": {
+      "message": "gift_for erabiltzeko, gift aktibatuta egon behar da."
+    },
+    "duplicate": {
+      "message": "Pakete hau dagoeneko zerrendan dago."
+    },
+    "amazon": {
+      "message": "Amazon-en jarraipen-zenbakiei (TBA…) ezin zaie zuzenean jarraipena egin. Horren ordez, birbidali Amazon-en mezuak paketeen postontzira."
+    },
+    "empty": {
+      "message": "Sartu jarraipen-zenbaki bat."
+    },
+    "unknown_carrier": {
+      "message": "Garraiolari ezezaguna."
+    },
+    "not_tracked": {
+      "message": "Pakete hau ez dago zerrendan."
+    },
+    "already_delivered": {
+      "message": "Pakete hau dagoeneko entregatu da."
+    },
+    "cancelled": {
+      "message": "Eskaera hau bertan behera utzi da; ez da ezer gehiago iritsiko."
+    },
+    "not_an_order": {
+      "message": "Denda-eskaerek bakarrik (Amazon, eBay, AliExpress, Eventim) onartzen dute jarraipen-zenbakia."
+    },
+    "has_tracking": {
+      "message": "Eskaera honen jarraipen-zenbakia mezu bidez edo bateratutako pakete batekin iritsi zen, eta ezin da aldatu."
+    },
+    "no_carrier": {
+      "message": "Garraiolari batek ere ez du zenbaki hau ezagutzen. Egiaztatu, edo aukeratu garraiolaria."
+    },
+    "own_number": {
+      "message": "Hau eskaeraren zenbakia da, ez garraiolariarena."
+    },
+    "not_a_carrier_parcel": {
+      "message": "Zenbaki hau beste eskaera batena edo bidalitako pakete batena da."
+    },
+    "other_owner": {
+      "message": "Zenbaki hau beste pertsona baten paketearena da."
+    },
+    "track17_off": {
+      "message": "Ez dago 17track API gakorik ezarrita. Gehitu bat Parcel Tracker-en aukeretan."
+    },
+    "track17_carrier": {
+      "message": "17track-ek ezin izan du zenbaki honen garraiolaria ezagutu."
+    },
+    "track17_quota": {
+      "message": "Zure 17track kuota agortu da."
+    },
+    "track17_auth": {
+      "message": "17track-ek API gakoa baztertu du. Egiaztatu Parcel Tracker-en aukeretan."
+    },
+    "track17_unavailable": {
+      "message": "Ezin izan da 17track-ekin konektatu. Saiatu berriro geroago."
+    },
+    "track17_not_possible": {
+      "message": "Pakete hau ezin da 17track-era bidali (entregatuta dago, edo oraindik ez du garraiolariaren zenbakirik)."
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "ordered": "Eskaera egin da",
+      "announced": "Paketea iragarri da",
+      "in_transit": "Paketea bidean dago",
+      "at_delivery_depot": "Paketea banaketa-biltegian dago",
+      "out_for_delivery": "Paketea banaketan dago",
+      "arriving_soon": "Paketea laster iritsiko da",
+      "awaiting_pickup": "Paketea jasotzeko prest dago",
+      "delivered": "Paketea entregatu da",
+      "exception": "Arazo bat pakete batekin",
+      "cancelled": "Eskaera bertan behera utzi da",
+      "status_changed": "Paketearen egoera aldatu da"
+    }
+  },
+  "entity": {
+    "switch": {
+      "gift_mode": {
+        "name": "Opari modua"
+      }
+    },
+    "sensor": {
+      "parcel": {
+        "state": {
+          "pre_transit": "Iragarrita",
+          "in_transit": "Bidean",
+          "at_delivery_depot": "Banaketa-biltegian",
+          "out_for_delivery": "Banaketan",
+          "awaiting_pickup": "Jasotzeko prest",
+          "delivered": "Entregatuta",
+          "exception": "Arazoa",
+          "cancelled": "Bertan behera utzita",
+          "unknown": "Ezezaguna"
+        }
+      },
+      "today": {
+        "name": "Gaurko paketeak"
+      },
+      "active": {
+        "name": "Bidean dauden paketeak"
+      },
+      "possible": {
+        "name": "Gaur iris daitezkeen paketeak"
+      },
+      "delivered_today": {
+        "name": "Gaur entregatutako paketeak"
+      },
+      "awaiting_pickup": {
+        "name": "Jasotzeko prest dauden paketeak"
+      },
+      "track17_quota": {
+        "name": "17track kuota"
+      }
+    },
+    "calendar": {
+      "deliveries": {
+        "name": "Paketeak"
+      }
+    }
+  },
+  "selector": {
+    "default_owner": {
+      "options": {
+        "all": "denak"
+      }
+    },
+    "configured_person": {
+      "options": {
+        "stale": "jada ez dago Home Assistant-en"
+      }
+    },
+    "country": {
+      "options": {
+        "de": "Alemania",
+        "at": "Austria",
+        "ch": "Suitza"
+      }
+    },
+    "imap_security": {
+      "options": {
+        "ssl": "Zifratua (TLS, lehenetsia)",
+        "ssl_noverify": "Zifratua, ziurtagiria egiaztatu gabe",
+        "plain": "Zifratu gabe"
+      }
+    },
+    "notify_events": {
+      "options": {
+        "ordered": "Eskatuta",
+        "announced": "Iragarrita",
+        "in_transit": "Bidean",
+        "at_delivery_depot": "Banaketa-biltegian",
+        "out_for_delivery": "Banaketan",
+        "arriving_soon": "Laster iritsiko da",
+        "awaiting_pickup": "Jasotzeko prest",
+        "delivered": "Entregatuta",
+        "exception": "Arazoa",
+        "cancelled": "Bertan behera utzita"
+      }
+    }
+  },
+  "services": {
+    "add_parcel": {
+      "name": "Gehitu paketea",
+      "description": "Hasi pakete baten jarraipena egiten.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Inprimatuta dagoen bezala; zuriuneak onartzen dira."
+        },
+        "carrier": {
+          "name": "Garraiolaria",
+          "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service), post_at (Österreichische Post), ups edo other (17track bidez, 17track API gakoa behar du)."
+        },
+        "name": {
+          "name": "Izena",
+          "description": "Aukerako etiketa."
+        },
+        "owner": {
+          "name": "Jabea",
+          "description": "Aukerakoa: paketearen jabea den pertsona (Pertsonak atalean konfiguratutako pertsona bat, adibidez person.anna, edo all guztientzat)."
+        },
+        "outgoing": {
+          "name": "Nik bidalia",
+          "description": "Aktibatuta: zuk zeuk bidali duzu pakete hau. Ez da inongo kontagailutan zenbatzen eta ez dago egutegian; hartzailearengana iristea bakarrik jakinarazten da."
+        }
+      }
+    },
+    "remove_parcel": {
+      "name": "Kendu paketea",
+      "description": "Utzi pakete baten jarraipena egiteari.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Kendu beharreko paketea."
+        }
+      }
+    },
+    "rename_parcel": {
+      "name": "Aldatu paketearen izena",
+      "description": "Aldatu pakete baten etiketa.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Izena aldatu beharreko paketea."
+        },
+        "name": {
+          "name": "Izena",
+          "description": "Etiketa berria; utzi hutsik garbitzeko."
+        }
+      }
+    },
+    "mark_delivered": {
+      "name": "Markatu jasotzat",
+      "description": "Markatu pakete bat jasotzat eskuz: hemendik aurrera entregatutzat hartzen da, eta horrela jarraitzen du. Entrega-mezurik gabeko eskaeretarako eta \"entregatuta\" egoera inoiz iristen ez zaien paketeetarako.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Iritsi den paketea."
+        }
+      }
+    },
+    "set_tracking_number": {
+      "name": "Gehitu jarraipen-zenbakia",
+      "description": "Esleitu denda-eskaera bati garraiolariaren jarraipen-zenbakia (DHL, DPD …). Oraindik jarraitzen ez den zenbaki bati buruz hemendik aurrera galdetuko da, eta mezu batek aipatu arte alda daiteke; zenbaki horrekin jarraitzen den pakete bat eskaerarekin bateratzen da.",
+      "fields": {
+        "number": {
+          "name": "Eskaera",
+          "description": "Eskaeraren zenbakia (number atributuan bezala)."
+        },
+        "tracking_number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Garraiolariaren jarraipen-zenbakia. Hutsik: aurretik idatzitako zenbakia kentzen du."
+        },
+        "carrier": {
+          "name": "Garraiolaria",
+          "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service) edo ups."
+        }
+      }
+    },
+    "set_outgoing": {
+      "name": "Ezarri norabidea",
+      "description": "Markatu pakete bat zuk bidalitzat edo jasotzea espero duzun paketetzat. Ez du egoerarik aldatzen ez jakinarazpenik bidaltzen; mezu batek ez du inoiz horrela ezarritako norabidea aldatzen. Ez da denda-eskaeretarako ez oparietarako.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Aldatu beharreko paketea."
+        },
+        "outgoing": {
+          "name": "Nik bidalia",
+          "description": "Aktibatuta: zuk bidali duzu paketea. Desaktibatuta: zuregana dator."
+        }
+      }
+    },
+    "refresh": {
+      "name": "Freskatu",
+      "description": "Egin kontsulta orain, postontzia barne, konfiguratuta badago.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Hutsik pakete guztietarako."
+        }
+      }
+    },
+    "set_gift": {
+      "name": "Markatu oparitzat",
+      "description": "Markatu pakete bat, edo oraindik entregatu gabeko pakete guztiak, oparitzat, edo egin berriro ikusgai (edonork marka dezake; berriro ikusgai egitea opariak ikus ditzaketen pertsonei bakarrik dagokie).",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Aldatu beharreko paketea. Utzi hutsik entregatu gabeko pakete guztiak aukeratzean."
+        },
+        "open_parcels": {
+          "name": "Entregatu gabeko pakete guztiak",
+          "description": "Aldatu oraindik entregatu ez den pakete oro, bat bakarrik aldatu beharrean."
+        },
+        "gift": {
+          "name": "Oparia",
+          "description": "Aktibatuta oparitzat markatzen du; desaktibatuta berriro ikusgai egiten du."
+        },
+        "gift_for": {
+          "name": "Norentzako oparia",
+          "description": "Oparia norentzat den: ez dute opariak ikus ditzakeen norbaitek bezala ikusten, ez dute horri buruzko jakinarazpenik jasotzen eta ezin dute aldatu. Oparia aktibatuta dagoenean bakarrik; zerrenda hutsak pertsonak kentzen ditu."
+        }
+      }
+    },
+    "set_owner": {
+      "name": "Ezarri jabea",
+      "description": "Esleitu pakete bat pertsona bati, edo guztiei. Mezu batek ez du inoiz horrela ezarritako jabea aldatzen.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Aldatu beharreko paketea."
+        },
+        "person": {
+          "name": "Pertsona",
+          "description": "Pertsonak atalean konfiguratutako pertsona bat (person.…) edo all"
+        }
+      }
+    },
+    "track_17track": {
+      "name": "Egin jarraipena 17track bidez",
+      "description": "Bidali pakete bat 17track-era tokia, ordu-tartea eta historia gehitzeko. Zure 17track zenbakietako 1 erabiltzen du.",
+      "fields": {
+        "number": {
+          "name": "Jarraipen-zenbakia",
+          "description": "Zerrendako paketea."
+        }
+      }
+    }
+  }
+}
