@@ -37,6 +37,13 @@ Die Doku-Seite steht unter <https://soerenkaiser99.github.io/parcel_tracker/>, d
 
 ## Versionen
 
+### v0.3.71 (2026-12-27)
+
+- **DHL aus Österreich:** Pakete, die DHL an die Österreichische Post übergibt (`JJATA…`, 5 Buchstaben und 16 Ziffern), werden aus der DHL-Paketankündigung gelesen; die Nummer steht dort nur unter „Ihre Sendungsnummer“. Beim Anlegen von Hand wird eine solche Nummer als DHL erkannt. ([Issue #103](https://github.com/SoerenKaiser99/parcel_tracker/issues/103), [PR #113](https://github.com/SoerenKaiser99/parcel_tracker/pull/113))
+- **iCloud+ „E-Mail-Adresse verbergen“:** Relay-Absender mit `@icloud.com` werden genauso zurückübersetzt wie bei `privaterelay.appleid.com`. Normale `@icloud.com`-Adressen bleiben unverändert. Danke an saint-hh. ([Issue #116](https://github.com/SoerenKaiser99/parcel_tracker/issues/116), [PR #117](https://github.com/SoerenKaiser99/parcel_tracker/pull/117))
+- **Neue Sprachen:** Baskisch und Spanisch (danke an jokinzengotita) sowie Türkisch (danke an aktastarik). Ein Satz im DHL-Einrichtungstext ist dort noch der ältere. ([PR #109](https://github.com/SoerenKaiser99/parcel_tracker/pull/109), [PR #110](https://github.com/SoerenKaiser99/parcel_tracker/pull/110), [PR #112](https://github.com/SoerenKaiser99/parcel_tracker/pull/112))
+- **DHL-API-Keys:** DHL vergibt derzeit kaum neue Keys. Die Doku beschreibt den Stand und den Weg ohne Key über die DHL-Mails, der Einrichtungstext weist darauf hin. ([Issue #108](https://github.com/SoerenKaiser99/parcel_tracker/issues/108), [PR #111](https://github.com/SoerenKaiser99/parcel_tracker/pull/111))
+
 ### v0.3.70 (2026-12-13)
 
 - **DPD Österreich:** Pakete mit Land „Österreich“ werden live über die öffentliche Paketsuche von mydpd.at abgefragt (nur die Nummer, kein Konto), mit Status, Verlauf und Abholung im Paketshop, dazu dem Zeitfenster, falls mydpd.at eines nennt. Leitet my.dpd.de ein Paket nach Österreich weiter, fragt die Integration dort nach. Nur „vom Empfänger abgeholt“ oder DPDs eigener Status „zugestellt“ schließen ein Paket; eine Abholung beim Versender nie. Für Nutzer in Deutschland ändert sich nichts. Danke an blizzard7987. ([PR #102](https://github.com/SoerenKaiser99/parcel_tracker/pull/102), [PR #107](https://github.com/SoerenKaiser99/parcel_tracker/pull/107))
