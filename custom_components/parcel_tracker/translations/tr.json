@@ -1,0 +1,598 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Parcel Tracker",
+        "description": "DHL API anahtarı isteğe bağlıdır: anahtar olmadan DHL kargoları e-posta içe aktarma yoluyla DHL e-postalarından alınır; anahtarla canlı durum (konum, geçmiş, zaman aralığı) elde edilir. Anahtar developer.dhl.com adresinde ücretsizdir (\"Shipment Tracking – Unified\" API'si) ve daha sonra eklenebilir. Posta kodu (isteğe bağlı, ör. 10115), DHL'nin daha fazla ayrıntı ve GLS'nin takip geçmişi döndürmesini sağlar.",
+        "data": {
+          "dhl_api_key": "DHL API anahtarı (isteğe bağlı)",
+          "country": "Ülke",
+          "postcode": "Posta kodu (isteğe bağlı)",
+          "keep_delivered_days": "Teslim edilen kargoları şu kadar gün sonra gizle"
+        },
+        "data_description": {
+          "country": "Posta kodunun kaç haneli olacağını ve hangi GLS sorgusunun kullanılacağını belirler.",
+          "postcode": "Almanya: 5 haneli (ör. 10115). Avusturya ve İsviçre: 4 haneli (ör. 1010).",
+          "keep_delivered_days": "Teslimattan itibaren sayar: 1 kargoyu 24 saat tutar. 0 yalnızca teslimat gününde gösterir; gece yarısı kaybolur."
+        }
+      },
+      "reauth_confirm": {
+        "title": "DHL API anahtarı reddedildi",
+        "description": "Geçerli bir DHL API anahtarı girin.",
+        "data": {
+          "dhl_api_key": "DHL API anahtarı"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "DHL bu API anahtarını reddetti.",
+      "cannot_connect": "DHL'ye ulaşılamadı. Daha sonra tekrar deneyin.",
+      "invalid_postcode": "5 haneli bir posta kodu girin.",
+      "invalid_postcode_4": "4 haneli bir posta kodu girin."
+    },
+    "abort": {
+      "single_instance_allowed": "Parcel Tracker zaten kurulu.",
+      "reauth_successful": "API anahtarı güncellendi."
+    },
+    "create_entry": {
+      "default": "Sayfayı bir kez yenileyin, ardından panonuza “Paket Tracker” kartını ekleyin."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Paket Tracker",
+        "menu_options": {
+          "settings": "Ayarlar",
+          "persons": "Kişiler"
+        }
+      },
+      "settings": {
+        "title": "Parcel Tracker seçenekleri",
+        "data": {
+          "dhl_api_key": "DHL API anahtarı (isteğe bağlı)",
+          "dhl_api_key_remove": "DHL API anahtarını kaldır",
+          "track17_api_key": "17track API anahtarı (isteğe bağlı)",
+          "track17_api_key_remove": "17track API anahtarını kaldır",
+          "country": "Ülke",
+          "postcode": "Posta kodu (isteğe bağlı)",
+          "keep_delivered_days": "Teslim edilen kargoları şu kadar gün sonra gizle"
+        },
+        "data_description": {
+          "country": "Posta kodunun kaç haneli olacağını ve hangi GLS sorgusunun kullanılacağını belirler.",
+          "postcode": "Almanya: 5 haneli (ör. 10115). Avusturya ve İsviçre: 4 haneli (ör. 1010).",
+          "keep_delivered_days": "Teslimattan itibaren sayar: 1 kargoyu 24 saat tutar. 0 yalnızca teslimat gününde gösterir; gece yarısı kaybolur.",
+          "dhl_api_key": "Anahtar olmadan DHL kargoları e-posta içe aktarma yoluyla DHL e-postalarından alınır; anahtarla canlı durum alınır. Kayıtlı anahtarı korumak için boş bırakın.",
+          "dhl_api_key_remove": "Kayıtlı DHL anahtarını silmek için işaretleyip kaydedin. Yukarıdaki alana yeni bir anahtar yazılsa bile bu onay kutusu önceliklidir.",
+          "track17_api_key": "api.17track.net adresinden ücretsiz anahtar (tek seferlik 200 numara). Yalnızca kartta istediğinizde kullanılır. Kayıtlı anahtarı korumak için boş bırakın.",
+          "track17_api_key_remove": "Kayıtlı 17track anahtarını silmek için işaretleyip kaydedin. Yukarıdaki alana yeni bir anahtar yazılsa bile bu onay kutusu önceliklidir."
+        },
+        "sections": {
+          "privacy": {
+            "name": "Gizlilik",
+            "description": "Kargo e-postalarından ne okunduğu ve kargoların nasıl adlandırıldığı. IMAP e-posta içe aktarma olmasa da her e-posta için geçerlidir.",
+            "data": {
+              "hide_names": "Adları gizle",
+              "read_otp": "Teslimat kodlarını (tek kullanımlık parolalar) oku",
+              "plain_names": "DHL e-postalarındaki gönderici adlarını kontrol etmeden al"
+            },
+            "data_description": {
+              "hide_names": "Kargolar kartta, takvimde, sensörlerde ve bildirimlerde yalnızca taşıyıcıya göre adlandırılır (ör. “DHL-Paket”, “Amazon-Bestellung”). Paylaşılan panodaki hediyeler içindir. Kendiniz yazdığınız bir ad görünür kalır; kayıtlı adlar değiştirilmez.",
+              "read_otp": "Kart, kodu yalnızca dokunup onayladıktan sonra gösterir. Kod asla geçmişe yazılmaz.",
+              "plain_names": "“Ihre … Sendung …” şeklindeki bir DHL konusu, küçük bir mağaza veya gerçek kişi için bile kargoyu içindeki ada göre adlandırır. Bu durumda kişilerin adları kartta, takvimde, sensörlerde ve bildirimlerde görünebilir. Varsayılan olarak kapalıdır. “Adları gizle” yine de önceliklidir: yalnızca taşıyıcı adını gösterir."
+            }
+          },
+          "mail": {
+            "name": "E-posta içe aktarma (isteğe bağlı)",
+            "description": "Özel bir posta kutusundan IMAP aracılığıyla kargo e-postalarını okur. Yalnızca kargo e-postaları alan ayrı bir posta kutusu girin – asla ana posta kutunuzu girmeyin.",
+            "data": {
+              "mail_enabled": "E-posta içe aktarma etkin",
+              "imap_host": "IMAP sunucusu",
+              "imap_port": "Port",
+              "imap_security": "Bağlantı",
+              "imap_user": "Kullanıcı adı",
+              "imap_password": "Parola",
+              "imap_folder": "Klasör",
+              "move_processed": "İşlenen e-postaları klasörlere taşı",
+              "delete_processed_days": "Tanınan e-postaları şu kadar gün sonra sil",
+              "mail_interval": "Posta kutusunu şu sıklıkta denetle (dakika)"
+            },
+            "data_description": {
+              "mail_enabled": "Kapatıldığında kayıtlı kullanıcı adı ve parola kaldırılır.",
+              "imap_port": "Yaygın portlar: şifreli için 993, şifresiz için 143. Başka bir bağlantı seçmek portu değiştirmez.",
+              "imap_security": "\"Şifreli (TLS, varsayılan)\" her e-posta sağlayıcısına uyar. Diğer ikisi yalnızca kendi ağınızdaki bir e-posta sunucusu içindir (ör. kendinden imzalı sertifikalı yerel sunucu): internetteki bir sağlayıcıda parola okunabilir veya sunucu taklit edilebilir.",
+              "imap_user": "Kayıtlı kullanıcı adını korumak için boş bırakın.",
+              "imap_password": "Kayıtlı parolayı korumak için boş bırakın.",
+              "imap_folder": "Posta kutusunda okunacak klasör – yalnızca bu klasör. Özel bir kargo posta kutusu için \"INBOX\" olarak bırakın. Ana posta kutunuzun bir klasörü de çalışır ancak o zaman Home Assistant tüm posta kutusunun parolasını bilir. Kayıtlı klasörü korumak için boş bırakın.",
+              "move_processed": "Paket-Tracker-Verarbeitet ve Paket-Tracker-Nicht-erkannt klasörleri.",
+              "delete_processed_days": "Paket-Tracker-Verarbeitet klasöründeki e-postaları bu kadar gün (varış tarihinden itibaren) geçtikten sonra günde en fazla bir kez kalıcı olarak siler. Yalnızca bu klasörde çalışır; okunan klasör ve Paket-Tracker-Nicht-erkannt asla silinmez. Yalnızca “İşlenen e-postaları klasörlere taşı” ile çalışır. 0 = kapalı."
+            }
+          },
+          "ups": {
+            "name": "UPS canlı durumu (isteğe bağlı)",
+            "description": "UPS kargoları için resmî UPS Track API'sini sorgular. developer.ups.com adresinde \"Tracking\" ürünüyle bir uygulama oluşturup Client ID ve Secret bilgilerini girin. Bunlar olmadan UPS kargoları yalnızca e-postalardan alınır.",
+            "data": {
+              "ups_enabled": "UPS API etkin",
+              "ups_client_id": "Client ID",
+              "ups_client_secret": "Client Secret",
+              "ups_monthly_budget": "Aylık bütçe (UPS istekleri)"
+            },
+            "data_description": {
+              "ups_enabled": "Kapatıldığında kayıtlı Client ID ve Secret kaldırılır.",
+              "ups_client_id": "Kayıtlı Client ID değerini korumak için boş bırakın.",
+              "ups_client_secret": "Kayıtlı gizli anahtarı korumak için boş bırakın.",
+              "ups_monthly_budget": "0–10000. Tükendiğinde ay sonuna kadar UPS kargoları yalnızca e-postalardan alınır. 0 API'yi kapatır."
+            }
+          },
+          "notify": {
+            "name": "Bildirimler (isteğe bağlı)",
+            "description": "Bir kargonun durumu değiştiğinde seçilen hedeflere bildirim gönderir – otomasyon gerekmez. Metinde yalnızca kargo, taşıyıcı ve durum yer alır; teslimat kodu, tam takip numarası ve adresler asla eklenmez.",
+            "data": {
+              "notify_enabled": "Bildirimler etkin",
+              "notify_targets": "Hedefler",
+              "notify_events": "Olaylar"
+            },
+            "data_description": {
+              "notify_enabled": "İlk hedef eklendiğinde kendiliğinden açılır. Kapatıldığında seçilen hedefler kaldırılır.",
+              "notify_targets": "Bildirim varlıkları (ör. telefonunuzdaki Home Assistant uygulaması) ve “Dienst notify.…” olarak listelenen Pushover gibi klasik bildirim hizmetleri. Hedef yoksa hiçbir şey gönderilmez.",
+              "notify_events": "Bildirim alacağınız olaylar."
+            }
+          },
+          "gift": {
+            "name": "Hediye modu (isteğe bağlı)",
+            "description": "Bir hediyenin içinde ne olduğunu kimlerin görebileceği.",
+            "data": {
+              "gift_viewers": "Hediyeleri kimler görebilir?"
+            },
+            "data_description": {
+              "gift_viewers": "Hediye modunda bir kargonun içeriğini yalnızca bu kişiler görür. Duvar tabletleri ve çocukların telefonları için Home Assistant'ta ayrı kullanıcı gerekir."
+            }
+          }
+        }
+      },
+      "persons": {
+        "title": "Kişiler",
+        "description": "Adreslerini ve bildirimlerini ayarlamak için bir kişi seçin. E-postasında kişi adı geçmeyen veya birden fazla kişi geçen kargolar aşağıdaki seçime atanır.",
+        "data": {
+          "configured_person": "Ayarlanmış kişi",
+          "person": "Kişi",
+          "default_owner": "Belirsiz kargolar kime ait olsun",
+          "shared_addresses": "Paylaşılan adresler (herkese ait)"
+        },
+        "data_description": {
+          "configured_person": "Burada ayarlanmış bir kişiyi (artık Home Assistant'ta olmasa bile) değiştirin veya kaldırın.",
+          "person": "Yeni bir kişi ayarlayın. Yalnızca aşağıdaki alanları kaydetmek için ikisini de boş bırakın.",
+          "default_owner": "Herkes (eskisi gibi) veya burada ayarlanan kişilerden biri.",
+          "shared_addresses": "Birden fazla kişiye ait adresler, ör. family@… Bu adreslere gelen kargolar herkese aittir."
+        }
+      },
+      "person": {
+        "title": "Kişi",
+        "description": "{person} için adresler ve bildirimler.",
+        "data": {
+          "addresses": "Adresler (satır başına bir tane)",
+          "notify_targets": "Bildir",
+          "remove": "Kişiyi kaldır"
+        },
+        "data_description": {
+          "addresses": "Kişinin kendi e-posta adresi, yönlendirme adresi (ör. parcels+name@…) veya elle yönlendirirken gönderici adresi. Tüm adresleri kaldırmak için kişiyi kaldırın.",
+          "notify_targets": "Bu kişinin kargolarına ait bildirimler yalnızca buraya gider. Boş bırakılırsa genel hedeflere gider.",
+          "remove": "Bu kişinin adreslerini ve bildirimlerini kaldırır."
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "DHL bu API anahtarını reddetti.",
+      "cannot_connect": "DHL'ye ulaşılamadı. Daha sonra tekrar deneyin.",
+      "invalid_postcode": "5 haneli bir posta kodu girin.",
+      "invalid_postcode_4": "4 haneli bir posta kodu girin.",
+      "imap_auth": "E-posta sunucusu kullanıcı adını veya parolayı reddetti.",
+      "imap_cannot_connect": "E-posta sunucusuna ulaşılamadı. Sunucu adını, portu ve bağlantıyı kontrol edin.",
+      "imap_certificate": "E-posta sunucusunun sertifikası kabul edilmedi. Ev ağınızdaki kendi sunucunuz için \"Şifreli, sertifikayı doğrulama\" bağlantısını seçin.",
+      "imap_login_disabled": "E-posta sunucusu şifresiz girişi kabul etmiyor. \"Şifreli, sertifikayı doğrulama\" (genellikle port 993) seçeneğini seçin veya sunucuda düz metin girişine izin verin.",
+      "imap_password_missing": "Posta kutusu parolasını girin.",
+      "folder_not_found": "Bu klasör posta kutusunda bulunmuyor.",
+      "host_required": "E-posta sağlayıcınızın IMAP sunucusunu girin.",
+      "folder_reserved": "Paket Tracker e-postaları bu klasöre taşır. Okumak için başka bir klasör seçin.",
+      "ups_auth": "UPS, Client ID veya Secret bilgisini reddetti.",
+      "ups_cannot_connect": "UPS'e ulaşılamadı. Daha sonra tekrar deneyin.",
+      "ups_secret_missing": "UPS Client Secret değerini girin.",
+      "track17_invalid_key": "17track bu API anahtarını reddetti.",
+      "track17_cannot_connect": "17track'e ulaşılamadı. Daha sonra tekrar deneyin.",
+      "notify_no_target": "Bildirimler için en az bir hedef seçin.",
+      "address_twice": "Bir adres zaten başka bir kişiye veya paylaşılan adreslere ait.",
+      "address_invalid": "Bir giriş geçerli bir e-posta adresi değil."
+    }
+  },
+  "issues": {
+    "dhl_auth": {
+      "title": "DHL API anahtarı reddedildi",
+      "description": "DHL artık bu API anahtarını kabul etmiyor. Parcel Tracker entegrasyonunu açın ve yeni bir anahtar girin."
+    },
+    "carrier_broken": {
+      "title": "{carrier} takibi çalışmıyor",
+      "description": "24 saat boyunca tüm {carrier} istekleri başarısız oldu. Taşıyıcı web sitesini değiştirmiş olabilir. Parcel Tracker güncellemesi olup olmadığını kontrol edin."
+    },
+    "imap_auth": {
+      "title": "Kargo posta kutusu girişi reddedildi",
+      "description": "E-posta sunucusu artık kargo posta kutusu giriş bilgilerini kabul etmiyor. Parcel Tracker seçeneklerini açın ve güncel parolayı girin."
+    },
+    "imap_insecure": {
+      "title": "Kargo posta kutusu doğrulanmış şifreleme olmadan okunuyor",
+      "description": "Kargo posta kutusu doğrulanmış şifreleme olmadan okunuyor (\"Şifreli, sertifikayı doğrulama\" veya \"Şifresiz\" bağlantısı) ve e-posta sunucusu kendi ağınızdaki bir sunucuya benzemiyor. Parola yolda okunabilir veya sunucu taklit edilebilir – bu bağlantıları yalnızca kendi ağınızda kullanın. Parcel Tracker seçeneklerinde \"Şifreli (TLS, varsayılan)\" seçeneğini seçin. Sunucu gerçekten kendi ağınızdaysa bu uyarıyı yoksayabilirsiniz."
+    },
+    "amazon_unrecognized": {
+      "title": "Amazon e-postaları tanınmadı",
+      "description": "Parcel Tracker son 5 Amazon e-postasını okuyamadı. Amazon e-posta düzenini değiştirmiş olabilir. Parcel Tracker güncellemesi olup olmadığını kontrol edin; posta kutusundaki e-postalar Paket-Tracker-Nicht-erkannt klasöründedir."
+    },
+    "ups_auth": {
+      "title": "UPS kimlik bilgileri reddedildi",
+      "description": "UPS artık Client ID veya Secret bilgisini kabul etmiyor. Parcel Tracker seçeneklerini açıp bunları kontrol edin. O zamana kadar UPS kargoları yalnızca e-postalardan alınacaktır."
+    },
+    "ups_budget": {
+      "title": "UPS aylık bütçesi tükendi",
+      "description": "Parcel Tracker bu ay için izin verilen tüm UPS isteklerini kullandı. Ay sonuna kadar UPS kargoları yalnızca e-postalardan alınır; bu uyarı ayın 1'inde kaybolur. Gerekirse seçeneklerden bütçeyi artırın."
+    },
+    "track17_auth": {
+      "title": "17track API anahtarı reddedildi",
+      "description": "17track artık bu API anahtarını kabul etmiyor. Seçeneklere geçerli bir anahtar girene veya entegrasyonu yeniden yükleyene kadar Parcel Tracker 17track isteği göndermeyecektir."
+    },
+    "track17_quota_low": {
+      "title": "17track kotası neredeyse doldu",
+      "description": "17track numaralarınızdan yalnızca {remain} adet kaldı. 17track'e gönderdiğiniz her kargo bir hak kullanır; daha önce gönderilen kargolar güncellenmeye devam eder."
+    },
+    "track17_quota_exhausted": {
+      "title": "17track kotası tükendi",
+      "description": "Tüm 17track numaraları kullanıldı. Yeni kargolar 17track'e gönderilemez; daha önce gönderilen kargolar güncellenmeye devam eder."
+    },
+    "card_resource_yaml": {
+      "title": "Paket Tracker kartını pano kaynaklarına ekleyin",
+      "description": "Pano kaynakları YAML ile yönetildiği için Parcel Tracker kartını kendisi ekleyemiyor. configuration.yaml içindeki `lovelace:` → `resources:` altına bu kaydı ekleyin (varsa eski `/local/parcel_tracker/…` kaydını değiştirin) ve Home Assistant'ı yeniden başlatın:\n\n```yaml\n- url: {url}\n  type: module\n```\n\nKart orada listelendiğinde bu uyarı kaybolur."
+    }
+  },
+  "exceptions": {
+    "gift_mode_not_allowed": {
+      "message": "Hediye modunu yalnızca hediyeleri görmeye yetkili biri kapatabilir."
+    },
+    "gift_not_allowed": {
+      "message": "Bir hediyeyi yalnızca hediyeleri görmeye yetkili biri tekrar görünür yapabilir."
+    },
+    "gift_remove_not_allowed": {
+      "message": "Bir hediyeyi yalnızca hediyeleri görmeye yetkili biri silebilir."
+    },
+    "gift_rename_not_allowed": {
+      "message": "Bir hediyeyi yalnızca hediyeleri görmeye yetkili biri yeniden adlandırabilir."
+    },
+    "gift_owner_not_allowed": {
+      "message": "Bir hediyenin kime ait olduğunu yalnızca hediyeleri görmeye yetkili biri değiştirebilir."
+    },
+    "gift_tracking_not_allowed": {
+      "message": "Bir hediyeye yalnızca hediyeleri görmeye yetkili biri takip numarası ekleyebilir."
+    },
+    "gift_outgoing": {
+      "message": "Gönderilen bir kargo hediye olamaz."
+    },
+    "outgoing_order": {
+      "message": "Bir mağaza siparişi gönderildi olarak işaretlenemez."
+    },
+    "owner_unknown": {
+      "message": "Bu kişi Paket Tracker'da ayarlanmamış."
+    },
+    "gift_target": {
+      "message": "Ya bir takip numarası girin ya da tüm açık kargoları seçin."
+    },
+    "gift_for_unknown": {
+      "message": "gift_for için mevcut kişileri seçin."
+    },
+    "gift_for_no_gift": {
+      "message": "gift_for için hediye seçeneğinin açık olması gerekir."
+    },
+    "duplicate": {
+      "message": "Bu kargo zaten listede."
+    },
+    "amazon": {
+      "message": "Amazon takip numaraları (TBA…) doğrudan takip edilemez. Bunun yerine Amazon e-postalarını kargo posta kutusuna yönlendirin."
+    },
+    "empty": {
+      "message": "Bir takip numarası girin."
+    },
+    "unknown_carrier": {
+      "message": "Bilinmeyen taşıyıcı."
+    },
+    "not_tracked": {
+      "message": "Bu kargo listede yok."
+    },
+    "already_delivered": {
+      "message": "Bu kargo zaten teslim edildi."
+    },
+    "cancelled": {
+      "message": "Bu sipariş iptal edildi, başka gönderi gelmeyecek."
+    },
+    "not_an_order": {
+      "message": "Yalnızca bir mağaza siparişi (Amazon, eBay, AliExpress, Eventim) takip numarası alabilir."
+    },
+    "has_tracking": {
+      "message": "Bu siparişin takip numarası e-posta veya birleştirilen bir kargo ile geldi ve değiştirilemez."
+    },
+    "no_carrier": {
+      "message": "Hiçbir taşıyıcı bu numarayı tanımıyor. Numarayı kontrol edin veya taşıyıcıyı seçin."
+    },
+    "own_number": {
+      "message": "Bu taşıyıcının değil, siparişin kendi numarası."
+    },
+    "not_a_carrier_parcel": {
+      "message": "Bu numara başka bir siparişe veya gönderilen bir kargoya ait."
+    },
+    "other_owner": {
+      "message": "Bu numara başka bir kişinin kargosuna ait."
+    },
+    "track17_off": {
+      "message": "17track API anahtarı ayarlı değil. Parcel Tracker seçeneklerinden bir anahtar ekleyin."
+    },
+    "track17_carrier": {
+      "message": "17track bu numaranın taşıyıcısını tanıyamadı."
+    },
+    "track17_quota": {
+      "message": "17track kotanız tükendi."
+    },
+    "track17_auth": {
+      "message": "17track API anahtarını reddetti. Parcel Tracker seçeneklerinden kontrol edin."
+    },
+    "track17_unavailable": {
+      "message": "17track'e ulaşılamadı. Daha sonra tekrar deneyin."
+    },
+    "track17_not_possible": {
+      "message": "Bu kargo 17track'e gönderilemez (teslim edildi veya henüz taşıyıcı numarası yok)."
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "ordered": "Sipariş verildi",
+      "announced": "Kargo duyuruldu",
+      "in_transit": "Kargo yolda",
+      "at_delivery_depot": "Kargo dağıtım şubesinde",
+      "out_for_delivery": "Kargo dağıtımda",
+      "arriving_soon": "Kargo yakında ulaşıyor",
+      "awaiting_pickup": "Kargo teslim alınmaya hazır",
+      "delivered": "Kargo teslim edildi",
+      "exception": "Kargoda sorun var",
+      "cancelled": "Sipariş iptal edildi",
+      "status_changed": "Kargo durumu değişti"
+    }
+  },
+  "entity": {
+    "switch": {
+      "gift_mode": {
+        "name": "Hediye modu"
+      }
+    },
+    "sensor": {
+      "parcel": {
+        "state": {
+          "pre_transit": "Duyuruldu",
+          "in_transit": "Yolda",
+          "at_delivery_depot": "Dağıtım şubesinde",
+          "out_for_delivery": "Dağıtımda",
+          "awaiting_pickup": "Teslim alınmaya hazır",
+          "delivered": "Teslim edildi",
+          "exception": "Sorun",
+          "cancelled": "İptal edildi",
+          "unknown": "Bilinmiyor"
+        }
+      },
+      "today": {
+        "name": "Bugünkü kargolar"
+      },
+      "active": {
+        "name": "Yoldaki kargolar"
+      },
+      "possible": {
+        "name": "Bugün gelebilecek kargolar"
+      },
+      "delivered_today": {
+        "name": "Bugün teslim edilen kargolar"
+      },
+      "awaiting_pickup": {
+        "name": "Teslim alınmaya hazır kargolar"
+      },
+      "track17_quota": {
+        "name": "17track kotası"
+      }
+    },
+    "calendar": {
+      "deliveries": {
+        "name": "Kargolar"
+      }
+    }
+  },
+  "selector": {
+    "default_owner": {
+      "options": {
+        "all": "herkes"
+      }
+    },
+    "configured_person": {
+      "options": {
+        "stale": "artık Home Assistant'ta değil"
+      }
+    },
+    "country": {
+      "options": {
+        "de": "Almanya",
+        "at": "Avusturya",
+        "ch": "İsviçre"
+      }
+    },
+    "imap_security": {
+      "options": {
+        "ssl": "Şifreli (TLS, varsayılan)",
+        "ssl_noverify": "Şifreli, sertifikayı doğrulama",
+        "plain": "Şifresiz"
+      }
+    },
+    "notify_events": {
+      "options": {
+        "ordered": "Sipariş verildi",
+        "announced": "Duyuruldu",
+        "in_transit": "Yolda",
+        "at_delivery_depot": "Dağıtım şubesinde",
+        "out_for_delivery": "Dağıtımda",
+        "arriving_soon": "Yakında ulaşıyor",
+        "awaiting_pickup": "Teslim alınmaya hazır",
+        "delivered": "Teslim edildi",
+        "exception": "Sorun",
+        "cancelled": "İptal edildi"
+      }
+    }
+  },
+  "services": {
+    "add_parcel": {
+      "name": "Kargo ekle",
+      "description": "Bir kargoyu takip etmeye başlar.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Yazıldığı gibi, boşluklara izin verilir."
+        },
+        "carrier": {
+          "name": "Taşıyıcı",
+          "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service), post_at (Österreichische Post), ups veya other (17track aracılığıyla, 17track API anahtarı gerekir)."
+        },
+        "name": {
+          "name": "Ad",
+          "description": "İsteğe bağlı etiket."
+        },
+        "owner": {
+          "name": "Sahip",
+          "description": "İsteğe bağlı: kargonun ait olduğu kişi (Kişiler altında ayarlanan bir kişi, ör. person.anna veya herkes için all)."
+        },
+        "outgoing": {
+          "name": "Ben gönderdim",
+          "description": "Açık: Bu kargoyu kendiniz gönderdiniz. Hiçbir sayaçta sayılmaz ve takvimde yer almaz; yalnızca alıcıya ulaştığında bildirim gönderilir."
+        }
+      }
+    },
+    "remove_parcel": {
+      "name": "Kargoyu kaldır",
+      "description": "Bir kargoyu takip etmeyi durdurur.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Kaldırılacak kargo."
+        }
+      }
+    },
+    "rename_parcel": {
+      "name": "Kargoyu yeniden adlandır",
+      "description": "Bir kargonun etiketini değiştirir.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Yeniden adlandırılacak kargo."
+        },
+        "name": {
+          "name": "Ad",
+          "description": "Yeni etiket; temizlemek için boş bırakın."
+        }
+      }
+    },
+    "mark_delivered": {
+      "name": "Teslim alındı olarak işaretle",
+      "description": "Bir kargoyu elle teslim alındı olarak işaretler: bundan sonra teslim edildi sayılır ve öyle kalır. Teslimat e-postası olmayan siparişler ve \"teslim edildi\" durumu hiç gelmeyen kargolar içindir.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Ulaşan kargo."
+        }
+      }
+    },
+    "set_tracking_number": {
+      "name": "Takip numarası ekle",
+      "description": "Bir mağaza siparişine taşıyıcının takip numarasını (DHL, DPD …) ekler. Henüz takip edilmeyen bir numara bundan sonra sorgulanır ve bir e-posta bunu belirtene kadar değiştirilebilir; bu numara altında takip edilen bir kargo siparişle birleştirilir.",
+      "fields": {
+        "number": {
+          "name": "Sipariş",
+          "description": "Sipariş numarası (number özniteliğindeki gibi)."
+        },
+        "tracking_number": {
+          "name": "Takip numarası",
+          "description": "Taşıyıcının takip numarası. Boş bırakılırsa elle girilen numara tekrar kaldırılır."
+        },
+        "carrier": {
+          "name": "Taşıyıcı",
+          "description": "auto, dhl, dpd, gls, hermes, hes (Hermes Einrichtungs Service) veya ups."
+        }
+      }
+    },
+    "set_outgoing": {
+      "name": "Yönü ayarla",
+      "description": "Bir kargoyu sizin gönderdiğiniz veya size gelecek kargo olarak işaretler. Durumu değiştirmez ve bildirim göndermez; e-posta bu şekilde ayarlanan yönü asla değiştirmez. Mağaza siparişleri ve hediyeler için değildir.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Değiştirilecek kargo."
+        },
+        "outgoing": {
+          "name": "Ben gönderdim",
+          "description": "Açık: Kargoyu siz gönderdiniz. Kapalı: Kargo size geliyor."
+        }
+      }
+    },
+    "refresh": {
+      "name": "Yenile",
+      "description": "Yapılandırılmışsa posta kutusu dahil şimdi sorgular.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Tüm kargolar için boş bırakın."
+        }
+      }
+    },
+    "set_gift": {
+      "name": "Hediye olarak işaretle",
+      "description": "Bir kargoyu veya henüz teslim edilmemiş tüm kargoları hediye olarak işaretler ya da tekrar görünür yapar (işaretleme herkese açıktır; yalnızca tekrar görünür yapma hediyeleri görmeye yetkili kişilerle sınırlıdır).",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Değiştirilecek kargo. Tüm açık kargoları seçerken boş bırakın."
+        },
+        "open_parcels": {
+          "name": "Tüm açık kargolar",
+          "description": "Tek bir kargo yerine henüz teslim edilmemiş her kargoyu değiştirir."
+        },
+        "gift": {
+          "name": "Hediye",
+          "description": "Açık hediye olarak işaretler, kapalı tekrar görünür yapar."
+        },
+        "gift_for": {
+          "name": "Hediye alıcısı",
+          "description": "Hediyenin kime ait olduğu kişiler: hediyeleri görmeye yetkili biri gibi içeriği göremezler, bildirim almazlar ve değiştiremezler. Yalnızca Hediye açıkken geçerlidir; boş liste kişileri kaldırır."
+        }
+      }
+    },
+    "set_owner": {
+      "name": "Sahibi ayarla",
+      "description": "Bir kargoyu bir kişiye veya herkese atar. E-posta bu şekilde ayarlanan sahibi asla değiştirmez.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Değiştirilecek kargo."
+        },
+        "person": {
+          "name": "Kişi",
+          "description": "Kişiler altında ayarlanan bir kişi (person.…) veya all"
+        }
+      }
+    },
+    "track_17track": {
+      "name": "17track ile takip et",
+      "description": "Konum, zaman aralığı ve geçmiş eklemek için kargoyu 17track'e gönderir. 17track numaralarınızdan 1 adet kullanır.",
+      "fields": {
+        "number": {
+          "name": "Takip numarası",
+          "description": "Listedeki kargo."
+        }
+      }
+    }
+  }
+}
