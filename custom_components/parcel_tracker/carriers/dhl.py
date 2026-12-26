@@ -164,6 +164,8 @@ def parse_dhl(data: dict[str, Any]) -> TrackingResult:
 # belongs to that country's post and stays no match. A parcel a DHL mail creates with such
 # a number carries "dhl" and is asked at DHL without this rule (issue #34).
 _S10 = re.compile(r"[A-Z]{2}\d{9}DE")
+# Parcels from Austria handed over by Österreichische Post: five letters and 16 digits.
+_AUSTRIA = re.compile(r"[A-Z]{5}\d{16}")
 
 
 class DhlCarrier(Carrier):
@@ -188,6 +190,8 @@ class DhlCarrier(Carrier):
         if _S10.fullmatch(number):
             return Match.SURE
         if number.startswith("JJD"):
+            return Match.POSSIBLE
+        if _AUSTRIA.fullmatch(number):  # "JJATA…" from Austria (issue #103)
             return Match.POSSIBLE
         if len(number) == 12 and number.isdigit():
             return Match.POSSIBLE
