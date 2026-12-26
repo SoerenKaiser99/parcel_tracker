@@ -2,7 +2,7 @@
 
 Paket Tracker ist eine öffentliche Beta. Vieles ist gebaut und automatisch getestet, aber längst nicht alles ist mit echten Paketen und echten Mails bestätigt. Diese Seite sagt, **was gerade am meisten hilft**.
 
-*Stand: 13. Dezember 2026, Version 0.3.70. Die Liste wird mit jeder Version aktualisiert.*
+*Stand: 27. Dezember 2026, Version 0.3.71. Die Liste wird mit jeder Version aktualisiert.*
 
 !!! tip "Die schnellste Hilfe"
     Du nutzt eine der Funktionen unten und sie läuft? Dann reicht ein Satz: **Was** du genutzt hast, **mit welcher Version**, und **ob es gepasst hat**. Auch „läuft einfach“ ist eine Rückmeldung, die zählt.
@@ -23,6 +23,8 @@ Diese Funktionen sind fertig, aber im Alltag noch von niemandem oder nur von ein
 | **GLS: 12-stellige Nummer mit „Automatisch“** | Wird die Nummer aus der GLS-Mail erkannt, ohne dass du „GLS“ auswählst? | im Forum |
 | **17track bei DPD und GLS** | Füllt „Details über 17track holen“ Ort und Verlauf nach? Bisher nur bei DHL gesehen. | im Forum |
 | **Symbol „Sendung verfolgen“** | Führt es bei GLS, Hermes und UPS direkt zu deinem Paket? Bei DHL ist das bestätigt. | im Forum |
+| **DHL aus Österreich (`JJATA…`)** | Entsteht aus der DHL-Paketankündigung für ein Paket, das die Österreichische Post zustellt, ein Paket mit der `JJATA…`-Nummer? Neu seit v0.3.71. | [Issue #103](https://github.com/SoerenKaiser99/parcel_tracker/issues/103) |
+| **iCloud+ „E-Mail-Adresse verbergen“** | Werden Mails von Paketdiensten an eine verborgene Adresse mit `@icloud.com`-Absender erkannt? Neu seit v0.3.71. | [Issue #116](https://github.com/SoerenKaiser99/parcel_tracker/issues/116) |
 | **DPD Österreich (mydpd.at)** | Zeigt ein DPD-Paket mit Land „Österreich“ Status und Verlauf von mydpd.at? Springt es im Paketshop auf „Abholbereit“ und nach dem Abholen auf „Zugestellt“? Nennt mydpd.at ein Zeitfenster? Neu seit v0.3.70 (Beitrag von blizzard7987). | [PR #102](https://github.com/SoerenKaiser99/parcel_tracker/pull/102) |
 | **Zugestellte Pakete „0“ Tage** | Verschwindet ein zugestelltes Paket mit der Einstellung 0 um Mitternacht, und bleibt es bis dahin in der Liste? Neu seit v0.3.56. | [simon42](https://community.simon42.com/t/93418) |
 

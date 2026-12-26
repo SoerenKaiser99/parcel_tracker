@@ -1371,7 +1371,7 @@ def test_community_setup_names_the_harmless_message_before_the_first_filed_mail(
 
 def test_helping_page_is_at_this_version():
     text = TEXTS[HELPING]
-    assert "*Stand: 13. Dezember 2026, Version 0.3.70." in text
+    assert "*Stand: 27. Dezember 2026, Version 0.3.71." in text
     _all_have(text, [
         # v0.3.38 (contributions by benep)
         "**DHL Express („DHL On Demand Delivery“)**",
