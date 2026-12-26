@@ -92,7 +92,7 @@ Leere Felder für Keys, Benutzername, Passwort und Secret behalten beim Speicher
 
 **Später, im laufenden Betrieb:** Akzeptiert DHL den Key nicht mehr, erscheint unter **Einstellungen → Reparaturen** der Hinweis „DHL-API-Key abgelehnt“. Öffne die Integration und gib einen neuen Key ein.
 
-**Kein Key zu bekommen?** Der Key ist kein Muss. Die DHL-Mails reichen: [Kein Key? Dann die DHL-Mails](dienste.md#kein-key-dann-die-dhl-mails).
+**Kein Key zu bekommen?** Seit Dezember 2026 lehnt DHL neue Anträge meist ab: [Neue Keys: Stand Dezember 2026](dienste.md#neue-keys-stand-dezember-2026). Der Key ist kein Muss. Die DHL-Mails reichen: [Kein Key? Dann die DHL-Mails](dienste.md#kein-key-dann-die-dhl-mails).
 
 ### Ein DHL-Paket zeigt „Kein Live-Status“
 

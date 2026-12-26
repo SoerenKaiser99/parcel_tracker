@@ -807,6 +807,31 @@ def test_docs_pass_on_which_mail_providers_dhl_accepts():
     assert "Gmail, GMX, web.de" not in "".join(TEXTS.values())
 
 
+NEW_KEYS = "Neue Keys: Stand Dezember 2026"
+
+
+def test_docs_say_dhl_hardly_hands_out_new_keys():
+    """Issue #108: DHL refuses new keys ("high volume of requests and misuse")."""
+    services = TEXTS[SERVICES]
+    section = _section(SERVICES, NEW_KEYS)
+    _all_have(section, (
+        "kaum neue Keys",
+        "Anfragevolumen",
+        "Missbrauch",
+        "Help Center",
+        "403",
+        "Shipment Tracking – Unified",
+        "issues/108",
+        "(#kein-key-dann-die-dhl-mails)",
+    ))
+    # The warning comes before the how-to, so nobody starts an application unaware.
+    assert services.index(f"\n### {NEW_KEYS}\n") < services.index("\n### DHL-API-Key anlegen\n")
+    # Nothing we cannot prove: no claim that DHL switched the API off.
+    assert "abgeschaltet" not in section
+    help_section = _section(HELP, "DHL-Key wird abgelehnt")
+    assert "(dienste.md#neue-keys-stand-dezember-2026)" in help_section
+
+
 def test_docs_say_when_dhl_shows_a_delivery_window():
     section = _section(SERVICES, "Zeitfenster")
     assert "wenn DHL eines nennt" in section

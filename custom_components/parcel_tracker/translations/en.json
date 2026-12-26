@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Parcel Tracker",
-        "description": "The DHL API key is optional: without it, DHL parcels come from the DHL mails via the mail import; with it you get the live status (place, history, time window). The key is free at developer.dhl.com (API \"Shipment Tracking – Unified\") and can be added later. The postcode (optional, e.g. 10115) lets DHL return more details and GLS the tracking history.",
+        "description": "The DHL API key is optional: without it, DHL parcels come from the DHL mails via the mail import; with it you get the live status (place, history, time window). The key is free at developer.dhl.com (API \"Shipment Tracking – Unified\") and can be added later. DHL currently approves hardly any new keys; the DHL mails are enough. The postcode (optional, e.g. 10115) lets DHL return more details and GLS the tracking history.",
         "data": {
           "dhl_api_key": "DHL API key (optional)",
           "country": "Country",
