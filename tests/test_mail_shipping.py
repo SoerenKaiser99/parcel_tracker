@@ -752,6 +752,52 @@ def test_dhl_html_part_shows_a_number_from_abroad_below_the_button():
     assert parse_mail(_html_only_number(page)).updates == []
 
 
+# issue #103: from Austria, handed over by Österreichische Post
+_AT_NUMBER = "JJATA9999999999990103"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        f"<p>Ihre Sendungsnummer</p><p>{_AT_NUMBER}</p>",
+        f"<table><tr><td>Ihre Sendungsnummer</td></tr><tr><td>\n {_AT_NUMBER}\n</td></tr></table>",
+        f"<p><b>Sendungsnummer</b>:&nbsp;<span>{_AT_NUMBER}</span></p>",
+    ],
+)
+def test_dhl_number_from_austria_is_read_behind_its_label(page):
+    [u] = parse_mail(_html_only_number(page)).updates
+    assert (u.number, u.carrier) == (_AT_NUMBER, "dhl")
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<p>Ihre Sendungsnummer</p><p>JJATA999999999999010</p>",  # 15 digits
+        "<p>Ihre Sendungsnummer</p><p>JJATA99999999999901039</p>",  # 17 digits
+        "<p>Ihre Sendungsnummer</p><p>jjata9999999999990103</p>",  # lower case
+        f"<p>Bestellnummer</p><p>{_AT_NUMBER}</p>",
+        f"<p>Ihre Sendungsnummer</p><p>{_AT_NUMBER}X</p>",
+    ],
+)
+def test_five_letters_and_16_digits_need_the_label(page):
+    assert parse_mail(_html_only_number(page)).updates == []
+
+
+def test_dhl_number_from_austria_counts_only_in_mails_from_dhl():
+    body = f"Ihre Sendungsnummer\n{_AT_NUMBER}\n"
+    msg = _msg("Ihre Sendung ist unterwegs", body, "Shop <shop@example.org>")
+    assert parse_mail(msg).updates == []
+
+
+def test_dhl_number_from_austria_can_be_added_by_hand():
+    from custom_components.parcel_tracker.carriers.base import Match
+    from custom_components.parcel_tracker.carriers.dhl import DhlCarrier
+
+    assert DhlCarrier.matches(_AT_NUMBER) is Match.POSSIBLE
+    for other in ("JJATA999999999999010", "jjata9999999999990103", "JJAT99999999999990103"):
+        assert DhlCarrier.matches(other) is Match.NO
+
+
 def test_dhl_html_part_twelve_digits_elsewhere_are_no_number():
     page = "<p>Sendungsstatus einsehen</p><p>Artikelnummer</p><p>999999990159</p>"
     assert parse_mail(_html_only_number(page)).updates == []

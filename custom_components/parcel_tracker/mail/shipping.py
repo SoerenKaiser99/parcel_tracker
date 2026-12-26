@@ -80,6 +80,9 @@ _DHL_SHORT = re.compile(r"\bSendungsnummer\s*:?\s*(\d{12})(?!\d)")
 # (``find_numbers``), in DHL's own mails right behind its label whatever the check digit says,
 # like the UPU S10 numbers: DHL decides whether it knows the number.
 _DHL_SSCC = re.compile(r"\bSendungsnummer\s*:?\s*(00\d{18})(?!\d)")
+# Parcels from Austria handed over by Österreichische Post: five letters and 16 digits
+# ("JJATA…", issue #103). Some DHL mails show them only below "Ihre Sendungsnummer".
+_DHL_AT = re.compile(r"\bSendungsnummer\s*:?\s*([A-Z]{5}\d{16})(?![A-Za-z0-9])")
 # The text part of some mails is empty, or names the number only in a link (the text of the
 # link is a placeholder nobody filled in). The HTML part shows the number on a line of its
 # own below the button. Read there are only the forms seen there that the patterns above do
@@ -269,6 +272,7 @@ def _dhl_numbers(text: str) -> list[str]:
         or _DHL_S10.findall(text)
         or _DHL_SHORT.findall(text)
         or _DHL_SSCC.findall(text)
+        or _DHL_AT.findall(text)
     )
 
 
