@@ -390,6 +390,34 @@ async def test_diagnostics_redact_unknown_entry_keys(hass, hass_storage, freezer
     assert "Beispielweg" not in _dump(result)
 
 
+async def test_diagnostics_hide_further_mailboxes_and_their_passwords(hass, hass_storage, freezer):
+    """#106: server, user, folder and password of a further mailbox never show."""
+    entry = await _setup(hass, hass_storage, freezer)
+    hass.config_entries.async_update_entry(
+        entry,
+        data={**entry.data, "mailbox_passwords": {"anna": "synthetic-pass-anna"}},
+        options={
+            **entry.options,
+            "mailboxes": [
+                {
+                    "key": "anna",
+                    "host": "mail.familie-mustermann.example",
+                    "user": "anna@familie-mustermann.example",
+                    "folder": "Pakete Anna",
+                    "default_owner": "person.anna",
+                }
+            ],
+        },
+    )
+    await hass.async_block_till_done()
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["entry"]["data"]["mailbox_passwords"] == REDACTED
+    assert result["entry"]["options"]["mailboxes"] == REDACTED
+    text = _dump(result)
+    for value in ("synthetic-pass-anna", "mustermann", "Pakete Anna", "person.anna"):
+        assert value not in text
+
+
 async def test_diagnostics_parcels(hass, hass_storage, freezer):
     entry = await _setup(hass, hass_storage, freezer)
     result = await async_get_config_entry_diagnostics(hass, entry)

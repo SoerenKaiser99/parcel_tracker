@@ -27,6 +27,13 @@ CONF_DELETE_PROCESSED_DAYS = "delete_processed_days"
 CONF_READ_OTP = "read_otp"
 CONF_PLAIN_NAMES = "plain_names"
 CONF_MAIL_INTERVAL = "mail_interval"
+# Further mailboxes (#106), next to the first one in the fields above: a list of
+# {"key", "host", "user", "folder", "port", "security", "default_owner"} in the
+# options, their passwords as {key: password} in the data. Only stored once there is one.
+CONF_MAILBOXES = "mailboxes"
+CONF_MAILBOX_PASSWORDS = "mailbox_passwords"
+# The key of the first mailbox (the fields above); no further mailbox may use it.
+PRIMARY_MAILBOX = "primary"
 CONF_UPS_SECTION = "ups"
 CONF_GIFT_SECTION = "gift"
 CONF_GIFT_VIEWERS = "gift_viewers"

@@ -32,11 +32,8 @@ from .const import (
     CARRIER_AUTO,
     CARRIER_OTHER,
     CONF_DHL_API_KEY,
-    CONF_IMAP_FOLDER,
     CONF_IMAP_HOST,
     CONF_IMAP_PASSWORD,
-    CONF_IMAP_PORT,
-    CONF_IMAP_SECURITY,
     CONF_IMAP_USER,
     CONF_NOTIFY_EVENTS,
     CONF_NOTIFY_TARGETS,
@@ -57,7 +54,8 @@ from .detect import UnsupportedNumber
 from .device import async_register_device
 from .http import ImportMailView
 from .lovelace_resource import async_ensure_resource
-from .mail.imap import MailboxClient, clean_security, looks_local
+from .mail.imap import MailboxClient, looks_local
+from .mail.mailboxes import MailboxConfig, mailbox_configs
 from .models import person_configs
 from .store import DuplicateParcel, ParcelStore
 from .websocket import async_register_websocket
@@ -101,27 +99,34 @@ def _dhl_key(entry: ConfigEntry) -> str | None:
     return entry.data.get(CONF_DHL_API_KEY)
 
 
-def _mailbox(entry: ConfigEntry) -> MailboxClient | None:
-    """IMAP client when a user (options) and a password (data) are configured."""
-    user = entry.options.get(CONF_IMAP_USER)
-    password = entry.data.get(CONF_IMAP_PASSWORD)
-    host = entry.options.get(CONF_IMAP_HOST)
-    # No host, no import: the credentials are never sent to a server nobody chose.
-    if not user or not password or not host:
-        return None
+def _client(config: MailboxConfig) -> MailboxClient:
+    """IMAP client for one configured mailbox (see ``mail.mailboxes``)."""
     # Nothing stored (every entry from before v0.3.32): TLS with a checked certificate
     # on port 993, as always. The TLS context comes from Home Assistant, ready-made.
-    security = clean_security(entry.options.get(CONF_IMAP_SECURITY))
     return MailboxClient(
-        host,
-        user,
-        password,
-        ssl_context=mailbox_context(security),
+        config.host,
+        config.user,
+        config.password,
+        ssl_context=mailbox_context(config.security),
         # No folder stored (every entry from before v0.3.29): INBOX, as always.
-        folder=entry.options.get(CONF_IMAP_FOLDER),
-        port=entry.options.get(CONF_IMAP_PORT),
-        security=security,
+        folder=config.folder,
+        port=config.port,
+        security=config.security,
     )
+
+
+def _mailboxes(entry: ConfigEntry) -> list[MailboxClient]:
+    """One IMAP client per complete mailbox, the first one first (#106)."""
+    return [_client(config) for config in mailbox_configs(entry.options, entry.data)]
+
+
+def _mailbox(entry: ConfigEntry) -> MailboxClient | None:
+    """IMAP client of the first mailbox when user, password and host are configured.
+
+    Without the first mailbox this is the first further one (``_mailboxes``).
+    """
+    clients = _mailboxes(entry)
+    return clients[0] if clients else None
 
 
 def _insecure_mail_hint(hass: HomeAssistant, mailbox: MailboxClient | None) -> None:
