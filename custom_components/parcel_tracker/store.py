@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import datetime
 
@@ -147,6 +148,18 @@ class ParcelStore:
 
     def remove(self, number: str) -> Parcel:
         return self.parcels.pop(number)
+
+    def keep_mailboxes(self, keys: Collection[str]) -> bool:
+        """Forget with each parcel the mailboxes that are not set up any more; True if any
+        was. The first mailbox always has the same key: a new one must not get the parcels
+        of a removed one."""
+        changed = False
+        for parcel in self.parcels.values():
+            kept = [key for key in parcel.mailboxes if key in keys]
+            if kept != parcel.mailboxes:
+                parcel.mailboxes = kept
+                changed = True
+        return changed
 
     def mark_removed(self, parcel: Parcel, now: datetime) -> None:
         """Remember a parcel the cleanup removed, by its carrier's number. A shop's order

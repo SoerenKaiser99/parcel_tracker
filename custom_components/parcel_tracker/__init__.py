@@ -57,7 +57,7 @@ from .device import async_register_device
 from .http import ImportMailView
 from .lovelace_resource import async_ensure_resource
 from .mail.imap import MailboxClient, looks_local
-from .mail.mailboxes import MailboxConfig, mailbox_configs
+from .mail.mailboxes import MailboxConfig, mailbox_configs, mailbox_entries
 from .models import person_configs
 from .store import DuplicateParcel, ParcelStore
 from .websocket import async_register_websocket
@@ -388,6 +388,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ParcelConfigEntry) -> bo
     _migrate_legacy_imap_host(hass, entry)
     store = ParcelStore(hass)
     await store.async_load()
+    if store.keep_mailboxes(mailbox_entries(entry.options)):
+        await store.async_save()
     carriers = build_carriers(
         async_get_clientsession(hass), _dhl_key(entry), entry_country(entry)
     )

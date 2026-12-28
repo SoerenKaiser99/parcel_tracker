@@ -5,8 +5,10 @@ from unittest.mock import patch
 import pytest
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.parcel_tracker.carriers.base import NotFound
 from custom_components.parcel_tracker.const import (
     CONF_IMAP_FOLDER,
     CONF_IMAP_HOST,
@@ -21,6 +23,7 @@ from custom_components.parcel_tracker.const import (
 )
 from custom_components.parcel_tracker.mail.imap import ImapAuthError, ImapFolderNotFound
 from custom_components.parcel_tracker.mail.mailboxes import mailbox_configs
+from custom_components.parcel_tracker.models import Parcel
 
 from .test_config_flow_persons import ANNA, ANNA_CONFIG, BEN, _step
 from .test_config_flow_untouched import CHECKS, DATA, OPTIONS, _fields, _frontend_initial, _save
@@ -299,3 +302,34 @@ async def test_an_entry_without_further_mailboxes_runs_unchanged(hass):
     assert entry.minor_version == 2
     [box] = entry.runtime_data._mailboxes
     assert (box.key, box.client.user) == (PRIMARY_MAILBOX, "pakete@example.org")
+
+
+async def test_a_new_first_mailbox_does_not_get_the_parcels_of_the_removed_one(hass, hass_storage):
+    """The first mailbox always has the same key, so a parcel must forget a removed one."""
+    parcel = Parcel(
+        "00340999999999999911", "dhl", "mail", None, dt_util.utcnow(), dt_util.utcnow(),
+        mailboxes=[PRIMARY_MAILBOX, "anna1"],
+    )
+    hass_storage["parcel_tracker"] = {
+        "version": 1, "key": "parcel_tracker", "data": {"parcels": [parcel.to_dict()]},
+    }
+    entry = _entry(hass, {**ANNA_BOX, "default_owner": None}, data={CONF_IMAP_PASSWORD: "p"})
+    with patch(
+        "custom_components.parcel_tracker.carriers.dhl.DhlCarrier.fetch",
+        side_effect=NotFound(),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.runtime_data.store.get(parcel.number).mailboxes == [PRIMARY_MAILBOX, "anna1"]
+        for change in ({"imap_user": ""}, {"imap_user": "neu@web.de", "imap_default_owner": ANNA}):
+            hass.config_entries.async_update_entry(
+                entry,
+                data={**entry.data, CONF_IMAP_PASSWORD: "p"},
+                options={**entry.options, **change},
+            )
+            await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.mailbox.user == "neu@web.de"
+    stored = coordinator.store.get(parcel.number)
+    assert stored.mailboxes == ["anna1"]
+    assert coordinator.effective_owner(stored) is None
