@@ -6,8 +6,8 @@ mailboxes are a list under ``mailboxes`` in the options; their passwords lie in 
 data under ``mailbox_passwords``, keyed like the list, never in the options.
 
 Each further mailbox may name a default person: who a parcel from that mailbox belongs
-to when its mail names no person. The first mailbox has none of its own; there the
-global default (``default_owner``) applies, as before.
+to when its mail names no person; so may the first one (``imap_default_owner``). Without
+one the general default (``default_owner``) applies, as before.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..const import (
+    CONF_IMAP_DEFAULT_OWNER,
     CONF_IMAP_FOLDER,
     CONF_IMAP_HOST,
     CONF_IMAP_PASSWORD,
@@ -35,6 +36,9 @@ __all__ = [
     "PRIMARY_MAILBOX",
     "MailboxConfig",
     "mailbox_configs",
+    "mailbox_entries",
+    "mailbox_identity",
+    "mailbox_owners",
 ]
 
 
@@ -54,8 +58,7 @@ class MailboxConfig:
 
     @property
     def identity(self) -> tuple[str, str, str]:
-        """What makes two entries the same mailbox folder (server and user without case)."""
-        return (self.host.strip().lower(), self.user.strip().lower(), self.folder)
+        return mailbox_identity(self.host, self.user, self.folder)
 
 
 def _text(value: Any) -> str:
@@ -83,6 +86,7 @@ def _primary(options: Mapping[str, Any], data: Mapping[str, Any]) -> MailboxConf
         folder=clean_folder(options.get(CONF_IMAP_FOLDER)),
         port=clean_port(options.get(CONF_IMAP_PORT)),
         security=clean_security(options.get(CONF_IMAP_SECURITY)),
+        default_owner=_owner(options.get(CONF_IMAP_DEFAULT_OWNER)),
     )
 
 
@@ -134,3 +138,46 @@ def mailbox_configs(options: Mapping[str, Any], data: Mapping[str, Any]) -> list
         identities.add(config.identity)
         configs.append(config)
     return configs
+
+
+def mailbox_entries(options: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The mailboxes as set up in the options, by key: the first one in the same shape as
+    the further ones. For the options form, so also one whose password is missing."""
+    entries: dict[str, dict[str, Any]] = {}
+    if user := _text(options.get(CONF_IMAP_USER)):
+        entries[PRIMARY_MAILBOX] = {
+            "key": PRIMARY_MAILBOX,
+            "host": options.get(CONF_IMAP_HOST),
+            "user": user,
+            "folder": options.get(CONF_IMAP_FOLDER),
+            "port": options.get(CONF_IMAP_PORT),
+            "security": options.get(CONF_IMAP_SECURITY),
+            "default_owner": options.get(CONF_IMAP_DEFAULT_OWNER),
+        }
+    raw_list = options.get(CONF_MAILBOXES)
+    for raw in raw_list if isinstance(raw_list, list) else ():
+        if isinstance(raw, Mapping) and (key := _text(raw.get("key"))):
+            entries.setdefault(key, dict(raw))
+    return entries
+
+
+def mailbox_identity(host: Any, user: Any, folder: Any) -> tuple[str, str, str]:
+    """What makes two entries the same mailbox folder (server and user without case)."""
+    return (_text(host).lower(), _text(user).lower(), clean_folder(folder))
+
+
+def mailbox_owners(options: Mapping[str, Any]) -> dict[str, str]:
+    """The default person of each mailbox that names one, by its key.
+
+    From the options alone, also for a mailbox that is not read right now (its password
+    is missing): the parcels it told of keep their person.
+    """
+    owners: dict[str, str] = {}
+    if first := _owner(options.get(CONF_IMAP_DEFAULT_OWNER)):
+        owners[PRIMARY_MAILBOX] = first
+    raw_list = options.get(CONF_MAILBOXES)
+    for raw in raw_list if isinstance(raw_list, list) else ():
+        if isinstance(raw, Mapping) and (key := _text(raw.get("key"))):
+            if key != PRIMARY_MAILBOX and (owner := _owner(raw.get("default_owner"))):
+                owners.setdefault(key, owner)
+    return owners

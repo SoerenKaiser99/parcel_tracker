@@ -153,7 +153,7 @@ def test_entry_builds_one_client_per_mailbox_first_one_stays_mailbox():
         options={**FIRST, CONF_MAILBOXES: [_extra(folder="Pakete")]},
     )
     clients = _mailboxes(entry)
-    assert [(c.host, c.user, c.folder) for c in clients] == [
+    assert [(c.host, c.user, c.folder) for c in clients.values()] == [
         ("imap.example.org", "pakete@example.org", "INBOX"),
         ("imap.web.de", "anna@web.de", "Pakete"),
     ]
@@ -162,5 +162,5 @@ def test_entry_builds_one_client_per_mailbox_first_one_stays_mailbox():
 
 def test_entry_without_any_mailbox():
     entry = MockConfigEntry(domain=DOMAIN, data={}, options={})
-    assert _mailboxes(entry) == []
+    assert _mailboxes(entry) == {}
     assert _mailbox(entry) is None

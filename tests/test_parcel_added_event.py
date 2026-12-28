@@ -215,7 +215,8 @@ async def test_imap_import_fires_after_the_sensors_know_the_parcel(hass):
     with patch(
         "custom_components.parcel_tracker.coordinator._parse_mails", return_value=parsed
     ):
-        await coordinator._import_mail(Mailbox(), dt_util.utcnow())
+        coordinator.mailbox = Mailbox()
+        await coordinator.async_import_mail()
     await hass.async_block_till_done()
     assert seen == [(DHL, True)]
 

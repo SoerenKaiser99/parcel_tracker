@@ -558,9 +558,11 @@ async def test_diagnostics_without_any_credentials(hass, hass_storage, freezer):
     }
     assert result["mail_import"] == {
         "configured": False,
+        "position": 1,
         "custom_folder": False,
         "custom_port": False,
         "security": None,
+        "default_owner": False,
         "interval_minutes": 5,
         "last_run": None,
         "next_run": None,
@@ -574,6 +576,7 @@ async def test_diagnostics_without_any_credentials(hass, hass_storage, freezer):
         "last_unrecognized": [],
         "filing": None,
         "delete_processed": {"enabled": False, "last_deleted": None},
+        "further_mailboxes": [],
     }
     assert result["parcels"] == []
 

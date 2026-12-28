@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
@@ -47,6 +48,7 @@ from .const import (
     CONF_GIFT_SECTION,
     CONF_GIFT_VIEWERS,
     CONF_HIDE_NAMES,
+    CONF_IMAP_DEFAULT_OWNER,
     CONF_IMAP_FOLDER,
     CONF_IMAP_HOST,
     CONF_IMAP_PASSWORD,
@@ -57,6 +59,10 @@ from .const import (
     CONF_MAIL_ENABLED,
     CONF_MAIL_INTERVAL,
     CONF_MAIL_SECTION,
+    CONF_MAILBOX,
+    CONF_MAILBOX_OWNER,
+    CONF_MAILBOX_PASSWORDS,
+    CONF_MAILBOXES,
     CONF_MOVE_PROCESSED,
     CONF_NOTIFY_ENABLED,
     CONF_NOTIFY_EVENTS,
@@ -68,6 +74,7 @@ from .const import (
     CONF_POSTCODE,
     CONF_PRIVACY_SECTION,
     CONF_READ_OTP,
+    CONF_REMOVE_MAILBOX,
     CONF_REMOVE_PERSON,
     CONF_SHARED_ADDRESSES,
     CONF_TRACK17_API_KEY,
@@ -94,6 +101,7 @@ from .const import (
     DEFAULT_READ_OTP,
     DEFAULT_UPS_BUDGET,
     DOMAIN,
+    GENERAL_OWNER,
     IMAP_SECURITIES,
     IMAP_SECURITY_NOVERIFY,
     IMAP_SECURITY_PLAIN,
@@ -107,10 +115,12 @@ from .const import (
     MIN_KEEP_DELIVERED_DAYS,
     MIN_MAIL_INTERVAL,
     MIN_UPS_BUDGET,
+    NEW_MAILBOX,
     NOTIFY_APP_SERVICE_PREFIX,
     NOTIFY_EVENTS,
     NOTIFY_SERVICE_ALL,
     POSTCODE_DIGITS,
+    PRIMARY_MAILBOX,
     entry_country,
     known_country,
 )
@@ -126,6 +136,7 @@ from .mail.imap import (
     clean_security,
     is_reserved_folder,
 )
+from .mail.mailboxes import mailbox_entries, mailbox_identity
 from .models import PersonConfig, person_configs, shared_addresses
 from .notification import service_name, service_target
 
@@ -263,6 +274,8 @@ _REMOVE = BooleanSelector()
 # Enough to catch a name or a typo without "@"; the mail server decides the rest.
 _ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _ALL_LABEL = "allen"
+_NEW_MAILBOX_LABEL = "Neues Postfach"
+_GENERAL_OWNER_LABEL = "wie bei „Unklare Pakete gehören“"
 # Behind a person set up here that Home Assistant no longer has (translated, see
 # ``_stale_hint``); this English text only if the translation cannot be read.
 _STALE_KEY = f"component.{DOMAIN}.selector.configured_person.options.stale"
@@ -326,6 +339,56 @@ def _with_owner(options: dict[str, Any], owner: object) -> dict[str, Any]:
     else:
         options.pop(CONF_DEFAULT_OWNER, None)
     return options
+
+
+def _with_mailbox(options: dict[str, Any], key: str, box: dict[str, Any] | None) -> None:
+    """Store a mailbox in ``options`` (changed in place); None removes it.
+
+    The first one stays in its own fields, like the settings write them: the folder, the
+    port and the kind of connection only once stored there or other than the default.
+    """
+    if key != PRIMARY_MAILBOX:
+        raw = options.get(CONF_MAILBOXES)
+        boxes = [b for b in (raw if isinstance(raw, list) else ()) if isinstance(b, Mapping)]
+        if box is None:
+            boxes = [b for b in boxes if b.get("key") != key]
+        elif any(b.get("key") == key for b in boxes):
+            boxes = [box if b.get("key") == key else b for b in boxes]
+        else:
+            boxes = [*boxes, box]
+        if boxes:
+            options[CONF_MAILBOXES] = boxes
+        else:
+            options.pop(CONF_MAILBOXES, None)
+        return
+    if box is None:
+        options[CONF_IMAP_USER] = ""
+        options.pop(CONF_IMAP_DEFAULT_OWNER, None)
+        return
+    options[CONF_IMAP_HOST] = box["host"]
+    options[CONF_IMAP_USER] = box["user"]
+    for option, name, default in (
+        (CONF_IMAP_FOLDER, "folder", DEFAULT_IMAP_FOLDER),
+        (CONF_IMAP_PORT, "port", DEFAULT_IMAP_PORT),
+        (CONF_IMAP_SECURITY, "security", DEFAULT_IMAP_SECURITY),
+    ):
+        if option in options or box[name] != default:
+            options[option] = box[name]
+    if owner := box.get("default_owner"):
+        options[CONF_IMAP_DEFAULT_OWNER] = owner
+    else:
+        options.pop(CONF_IMAP_DEFAULT_OWNER, None)
+
+
+def _is_twice(options: Mapping[str, Any], key: str, host: str, user: str, folder: str) -> bool:
+    """Is this server, user and folder set up under another key already? Read twice, each
+    mail would be filed by one and missing for the other."""
+    wanted = mailbox_identity(host, user, folder)
+    return any(
+        mailbox_identity(box.get("host"), box.get("user"), box.get("folder")) == wanted
+        for other, box in mailbox_entries(options).items()
+        if other != key
+    )
 
 
 def _with_shared(options: dict[str, Any], shared: list[str]) -> dict[str, Any]:
@@ -731,10 +794,12 @@ class ParcelTrackerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ParcelTrackerOptionsFlow(OptionsFlow):
-    """A menu of two parts. "Einstellungen" (``settings``): keys, country, postcode, keep
+    """A menu of three parts. "Einstellungen" (``settings``): keys, country, postcode, keep
     days, "Namen ausblenden", the mail import, the UPS API, the 17track key and the push
     notifications. "Personen" (``persons``): addresses and notify targets per person and
-    who unclear parcels belong to; each part leaves the options of the other as they are.
+    who unclear parcels belong to. "Postfächer" (``mailboxes``): every mailbox that is read,
+    the first one (also in the settings) and further ones, each with a default person. Each
+    part leaves the options of the others as they are.
 
     Secrets (DHL key, 17track key, IMAP password, UPS client ID and secret) are stored in the
     config entry's ``data`` (the same place reauth writes the key) so flows never
@@ -785,10 +850,182 @@ class ParcelTrackerOptionsFlow(OptionsFlow):
     _person: str = ""
     _default_owner: str = DEFAULT_OWNER
     _shared: list[str] | None = None  # "Gemeinsame Adressen" as submitted on "persons"
+    _mailbox: str = NEW_MAILBOX  # the key of the mailbox picked on "mailboxes"
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """A menu: the settings as before, or the persons."""
-        return self.async_show_menu(step_id="init", menu_options=["settings", "persons"])
+        """A menu: the settings as before, the persons or the mailboxes."""
+        return self.async_show_menu(
+            step_id="init", menu_options=["settings", "persons", "mailboxes"]
+        )
+
+    async def async_step_mailboxes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick a mailbox to change, or a new one; without any the form of a new one."""
+        boxes = mailbox_entries(self.config_entry.options)
+        if user_input is not None or not boxes:
+            self._mailbox = (user_input or {}).get(CONF_MAILBOX, NEW_MAILBOX)
+            return await self.async_step_mailbox()
+        labels = {key: f"{box.get('user')} ({box.get('host')})" for key, box in boxes.items()}
+        for key, box in boxes.items():
+            if (folder := clean_folder(box.get("folder"))) != DEFAULT_IMAP_FOLDER:
+                labels[key] += f" · {folder}"
+        options = [SelectOptionDict(value=NEW_MAILBOX, label=_NEW_MAILBOX_LABEL)]
+        options += [SelectOptionDict(value=key, label=label) for key, label in labels.items()]
+        return self.async_show_form(
+            step_id="mailboxes",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_MAILBOX, default=NEW_MAILBOX): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options,
+                            mode=SelectSelectorMode.LIST,
+                            translation_key=CONF_MAILBOX,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_mailbox(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """One mailbox: server, login, folder and default person, or remove it.
+
+        The form is the same for the first mailbox and for further ones; only where it is
+        stored differs (see ``mail.mailboxes``). As in the settings a field that is missing
+        or empty means "unchanged", and the login is only checked when the server, the
+        login or the folder changed. A mailbox set up while there is no first one becomes
+        the first one.
+        """
+        errors: dict[str, str] = {}
+        entry = self.config_entry
+        boxes = mailbox_entries(entry.options)
+        key = self._mailbox
+        if key not in boxes:
+            key = NEW_MAILBOX if PRIMARY_MAILBOX in boxes else PRIMARY_MAILBOX
+        box = boxes.get(key, {})
+        raw_passwords = entry.data.get(CONF_MAILBOX_PASSWORDS)
+        passwords = dict(raw_passwords) if isinstance(raw_passwords, Mapping) else {}
+        stored = {
+            "host": box.get("host") or "",
+            "user": box.get("user") or "",
+            "folder": clean_folder(box.get("folder")),
+            "port": clean_port(box.get("port")),
+            "security": clean_security(box.get("security")),
+        }
+        present = [
+            c.person
+            for c in person_configs(entry.options)
+            if self.hass.states.get(c.person) is not None
+        ]
+        owner = box.get("default_owner")
+        shown = {**stored, "owner": owner if owner in present else GENERAL_OWNER}
+        if user_input is not None:
+            if key in boxes and user_input.get(CONF_REMOVE_MAILBOX) is True:
+                return self._save_mailbox(key, None, None, passwords)
+            login = {
+                "host": (user_input.get(CONF_IMAP_HOST) or "").strip() or stored["host"],
+                "user": (user_input.get(CONF_IMAP_USER) or "").strip() or stored["user"],
+                "folder": clean_folder(
+                    (user_input.get(CONF_IMAP_FOLDER) or "").strip() or stored["folder"]
+                ),
+                "port": clean_port(user_input.get(CONF_IMAP_PORT, stored["port"])),
+                "security": clean_security(
+                    user_input.get(CONF_IMAP_SECURITY, stored["security"])
+                ),
+            }
+            old_password = (
+                entry.data.get(CONF_IMAP_PASSWORD) if key == PRIMARY_MAILBOX else passwords.get(key)
+            )
+            new_password = user_input.get(CONF_IMAP_PASSWORD) or ""
+            password = new_password or old_password
+            changed = login != stored or password != old_password
+            shown = {**login, "owner": user_input.get(CONF_MAILBOX_OWNER, shown["owner"])}
+            if not login["host"]:
+                errors["base"] = "host_required"
+            elif not login["user"]:
+                errors["base"] = "user_required"
+            elif login["folder"] != stored["folder"] and is_reserved_folder(login["folder"]):
+                errors["base"] = "folder_reserved"
+            elif changed and _is_twice(
+                entry.options, key, login["host"], login["user"], login["folder"]
+            ):
+                errors["base"] = "mailbox_twice"
+            elif not password:
+                errors["base"] = "imap_password_missing"
+            elif changed and (
+                err := await _check_mailbox(
+                    self.hass,
+                    login["host"],
+                    login["user"],
+                    password,
+                    login["folder"],
+                    login["port"],
+                    login["security"],
+                )
+            ):
+                errors["base"] = err
+            else:
+                if key == NEW_MAILBOX:
+                    key = uuid.uuid4().hex
+                value = {"key": key, **login}
+                if shown["owner"] in present:
+                    value["default_owner"] = shown["owner"]
+                return self._save_mailbox(key, value, password, passwords)
+        owners = [SelectOptionDict(value=GENERAL_OWNER, label=_GENERAL_OWNER_LABEL)] + [
+            SelectOptionDict(value=person, label=_person_name(self.hass, person))
+            for person in present
+        ]
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_IMAP_HOST, default=shown["host"] or vol.UNDEFINED): str,
+            vol.Optional(CONF_IMAP_USER, default=shown["user"] or vol.UNDEFINED): str,
+            vol.Optional(CONF_IMAP_PASSWORD): _KEY,
+            vol.Optional(CONF_IMAP_PORT, default=shown["port"]): _PORT,
+            vol.Optional(CONF_IMAP_SECURITY, default=shown["security"]): _SECURITY,
+            vol.Optional(CONF_IMAP_FOLDER, default=shown["folder"]): str,
+            vol.Optional(CONF_MAILBOX_OWNER, default=shown["owner"]): SelectSelector(
+                SelectSelectorConfig(
+                    options=owners,
+                    mode=SelectSelectorMode.DROPDOWN,
+                    translation_key=CONF_MAILBOX_OWNER,
+                )
+            ),
+        }
+        if key in boxes:
+            fields[vol.Optional(CONF_REMOVE_MAILBOX, default=False)] = _REMOVE
+        return self.async_show_form(
+            step_id="mailbox", data_schema=vol.Schema(fields), errors=errors
+        )
+
+    def _save_mailbox(
+        self,
+        key: str,
+        box: dict[str, Any] | None,
+        password: str | None,
+        passwords: dict[str, Any],
+    ) -> ConfigFlowResult:
+        """Store one mailbox and its password (None, None: remove both) in one go."""
+        options = dict(self.config_entry.options)
+        data = dict(self.config_entry.data)
+        _with_mailbox(options, key, box)
+        if key == PRIMARY_MAILBOX:
+            data.pop(CONF_IMAP_PASSWORD, None)
+            if password:
+                data[CONF_IMAP_PASSWORD] = password
+        else:
+            passwords.pop(key, None)
+            if password:
+                passwords[key] = password
+            data.pop(CONF_MAILBOX_PASSWORDS, None)
+            if passwords:
+                data[CONF_MAILBOX_PASSWORDS] = passwords
+        if data != self.config_entry.data:
+            # Together, so this is one reload (as in the settings).
+            self.hass.config_entries.async_update_entry(
+                self.config_entry, data=data, options=options
+            )
+        return self.async_create_entry(data=options)
 
     async def async_step_persons(
         self, user_input: dict[str, Any] | None = None
@@ -1077,6 +1314,12 @@ class ParcelTrackerOptionsFlow(OptionsFlow):
             elif (
                 user
                 and (login_changed or folder_changed)
+                and _is_twice(options, PRIMARY_MAILBOX, host, user, folder)
+            ):
+                errors["base"] = "mailbox_twice"
+            elif (
+                user
+                and (login_changed or folder_changed)
                 and (
                     err := await _check_mailbox(
                         self.hass, host, user, password, folder, port, security
@@ -1118,10 +1361,18 @@ class ParcelTrackerOptionsFlow(OptionsFlow):
                     CONF_NOTIFY_TARGETS: targets,
                     CONF_NOTIFY_EVENTS: events,
                 }
-                # Set up under "Personen"; this form leaves them as they are.
-                for key in (CONF_PERSONS, CONF_DEFAULT_OWNER, CONF_SHARED_ADDRESSES):
+                # Set up under "Personen" and "Postfächer"; this form leaves them as they are.
+                for key in (
+                    CONF_PERSONS,
+                    CONF_DEFAULT_OWNER,
+                    CONF_SHARED_ADDRESSES,
+                    CONF_MAILBOXES,
+                    CONF_IMAP_DEFAULT_OWNER,
+                ):
                     if key in options:
                         new_options[key] = options[key]
+                if mail_off:  # goes with the first mailbox
+                    new_options.pop(CONF_IMAP_DEFAULT_OWNER, None)
                 if CONF_COUNTRY in options or country != stored_country:
                     new_options[CONF_COUNTRY] = country
                 if CONF_HIDE_NAMES in options or hide:

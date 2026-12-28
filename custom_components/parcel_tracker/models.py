@@ -284,6 +284,10 @@ class Parcel:
     # stored by an older version has no owner.
     owner: str | None = None
     owner_manual: bool = False
+    # The keys of the mailboxes whose mails told of the parcel (see ``mail.mailboxes``),
+    # the first one first. Only read for the default person of a mailbox, who applies
+    # while the parcel has no owner. Persisted; an older store has none.
+    mailboxes: list[str] = field(default_factory=list)
     # When the newest mail that told a shop order's status was sent, also one that only
     # repeated the status and left no line in the history (see ``mail.apply._forward``).
     # What a mail read late is measured against once the order was closed on its own.
@@ -432,6 +436,7 @@ class Parcel:
             "gift_for": list(self.gift_for),
             "owner": self.owner,
             "owner_manual": self.owner_manual,
+            "mailboxes": list(self.mailboxes),
             "last_mail_at": _iso(self.last_mail_at),
             "delivery_announced": self.delivery_announced,
             "carrier_status": self.carrier_status.value if self.carrier_status else None,
@@ -493,6 +498,7 @@ class Parcel:
                 else None
             ),
             owner_manual=data.get("owner_manual") is True,
+            mailboxes=list(dict.fromkeys(_texts(data.get("mailboxes")))),
             last_mail_at=_dt(data.get("last_mail_at")),
             delivery_announced=(
                 mark if isinstance(mark := data.get("delivery_announced"), bool) else None
