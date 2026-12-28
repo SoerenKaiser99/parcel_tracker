@@ -27,7 +27,7 @@ Ich war es leid, ständig in verschiedenen Apps Zustelltage und -zeiten zu check
 ## Was es kann
 
 - **Live-Status vom Paketdienst**: DPD, GLS und Hermes ohne Zugangsdaten, DHL mit kostenlosem API-Key, UPS mit eigenem Entwicklerzugang (braucht ein UPS-Konto mit Abrechnung) – [Was brauche ich für welchen Dienst?](https://soerenkaiser99.github.io/parcel_tracker/dienste/)
-- **E-Mail-Import** (optional): liest ein eigenes Paket-Postfach per IMAP und legt Pakete aus Shop- und Carrier-Mails an – [E-Mail-Import](https://soerenkaiser99.github.io/parcel_tracker/mail-import/)
+- **E-Mail-Import** (optional): liest ein oder mehrere eigene Paket-Postfächer per IMAP und legt Pakete aus Shop- und Carrier-Mails an – [E-Mail-Import](https://soerenkaiser99.github.io/parcel_tracker/mail-import/)
 - **Karte** `custom:parcel-tracker-card`: Pakete hinzufügen, umbenennen, als erhalten markieren und entfernen – [Die Karte](https://soerenkaiser99.github.io/parcel_tracker/karte/)
 - **Benachrichtigungen** (optional): von „bestellt“ über „unterwegs“ und „in Zustellung“ bis „zugestellt“, „abholbereit“, „storniert“ oder einem Problem, jeder Schritt einzeln wählbar, ohne eigene Automation, auf Wunsch nur an die Person, der das Paket gehört ([Pakete Personen zuordnen](https://soerenkaiser99.github.io/parcel_tracker/mail-import/#pakete-personen-zuordnen)) – [Benachrichtigungen](https://soerenkaiser99.github.io/parcel_tracker/benachrichtigungen/)
 - **Automationen**: Auslöser im Automations-Editor ohne YAML, das Event `parcel_tracker_status_changed` und `parcel_tracker_parcel_added` für neue Pakete – [Automationen](https://soerenkaiser99.github.io/parcel_tracker/automationen/)
