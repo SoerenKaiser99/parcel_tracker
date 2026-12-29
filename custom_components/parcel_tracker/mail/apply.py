@@ -907,6 +907,22 @@ def _counted(items) -> Counter[str] | None:
     return counted
 
 
+def _known_box(own: list[Parcel], text: MailUpdate, box: Counter[str]) -> bool:
+    """Is the box a mail is about known as one of the entries ``own`` of its order?
+
+    By Amazon's id of it. If the mail or the entry has none, by the entry's items: all of
+    them lie in the box. An id no entry has is a further box whose own mails were not read:
+    all in it may be the order's.
+    """
+    for p in own:
+        if text.shipment_id and p.shipment_ids:
+            if text.shipment_id in p.shipment_ids:
+                return True
+        elif (held := _counted(p.items)) and not held - box:
+            return True
+    return False
+
+
 def along_by_items(parcels: dict[str, Parcel], updates: list[MailUpdate]) -> list[MailUpdate]:
     """A mail's updates, with the orders that came along in its box only by their items.
 
@@ -919,7 +935,7 @@ def along_by_items(parcels: dict[str, Parcel], updates: list[MailUpdate]) -> lis
     - the mail is about one order's box, "In Zustellung" or "Zugestellt", and every item
       it lists has an article number;
     - that order is known with its articles (what it holds is the box's own, not another
-      order's);
+      order's), and the box as one of its boxes (``_known_box``);
     - the other order was shipped and is not as far yet, has one open entry, and holds
       articles stored from a mail not sent after this one; all of them, with their
       quantities, lie in what is left of the box.
@@ -946,7 +962,7 @@ def along_by_items(parcels: dict[str, Parcel], updates: list[MailUpdate]) -> lis
         for p in _order_parcels(parcels, "amazon", text.number)
         if not cancelled_part(p) and p.items
     ]
-    if not own:
+    if not _known_box(own, text, box):
         return updates
     for order in orders:
         for p in _order_parcels(parcels, "amazon", order):

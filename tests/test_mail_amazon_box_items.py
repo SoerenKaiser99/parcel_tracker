@@ -19,11 +19,13 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.parcel_tracker.carriers.base import BERLIN
 from custom_components.parcel_tracker.const import EVENT_STATUS_CHANGED
 from custom_components.parcel_tracker.coordinator import _ParsedMail
+from custom_components.parcel_tracker.mail import parse_mail
 from custom_components.parcel_tracker.mail.apply import along_by_items, apply_update
 from custom_components.parcel_tracker.mail.base import MailResult, MailUpdate
 from custom_components.parcel_tracker.models import OrderItem, ParcelStatus
 
 from .test_coordinator_notify import _start
+from .test_mail_amazon_items import _item, _msg, _page
 from .test_order_closing import _coordinator, _refresh
 
 A, B, C = "AMZ99911111111111111", "AMZ99922222222222222", "AMZ99933333333333333"
@@ -274,6 +276,70 @@ def test_another_shop_takes_nothing_along():
 def test_a_mail_without_items_takes_nothing_along():
     parcels = _run(_shipped(A, ID_A, LAMP), _shipped(B, ID_B, CABLE))
     assert _along(parcels, [_box(DELIVERED)]) == []
+
+
+# ----- the box must be known as one of the order of the text -----
+def test_an_unknown_further_box_of_the_order_takes_nothing_along():
+    # A's first box is known, the "Versendet" of its second one was never read: all in it
+    # may be A's own, though B has the same article on its way.
+    parcels = _run(_shipped(A, ID_A, LAMP), _shipped(B, ID_B, CABLE))
+    _mail(parcels, _box(DELIVERED, CABLE, shipment=ID_C))
+    assert parcels[B].status is SHIPPED
+
+
+def test_an_unknown_further_box_with_the_same_article_again_takes_nothing_along():
+    # The second box holds the lamp once more: its id says that it is another box.
+    parcels = _run(_shipped(A, ID_A, LAMP), _shipped(B, ID_B, CABLE))
+    _mail(parcels, _box(DELIVERED, LAMP, CABLE, shipment=ID_C))
+    assert parcels[B].status is SHIPPED
+
+
+def test_a_box_without_id_and_without_the_orders_items_takes_nothing_along():
+    parcels = _run(_shipped(A, ID_A, LAMP), _shipped(B, ID_B, CABLE))
+    _mail(parcels, _box(DELIVERED, CABLE, shipment=None))
+    assert parcels[B].status is SHIPPED
+
+
+def test_a_box_without_id_is_known_by_the_orders_items_in_it():
+    # (the tracking link may name another order: the text's order has no id then)
+    parcels = _run(_shipped(A, ID_A, LAMP), _shipped(B, ID_B, CABLE))
+    _mail(parcels, _box(DELIVERED, LAMP, CABLE, shipment=None))
+    assert _status(parcels) == {A: DELIVERED, B: DELIVERED}
+
+
+def test_an_order_known_without_an_id_is_known_by_its_items():
+    parcels = _run(_shipped(A, None, LAMP), _shipped(B, ID_B, CABLE))
+    _mail(parcels, _box(DELIVERED, LAMP, CABLE))
+    assert _status(parcels) == {A: DELIVERED, B: DELIVERED}
+
+
+def test_an_item_linked_only_by_its_picture_still_comes_along():
+    """RPomsel's mails: the links to the items go through Amazon's redirect, and the
+    delivery mail links an item only by its picture, its name is plain text."""
+
+    def mail(kind, order, shipment, *items, hour):
+        link = f"https://www.amazon.de/progress-tracker/package?orderId={order}&amp;shipmentId={shipment}"
+        return parse_mail(_msg((order, items), subject=f"{kind}: „Alphamarke...“", links=(link,),
+                               when=f"Sun, 11 Oct 2026 {hour:02d}:00:00 +0200")).updates
+
+    def picture_only(asin, title):
+        return (
+            f'<tr><td><a href="{_page(asin)}"><img src="x.jpg" alt="{title}"></a></td></tr>'
+            f"<tr><td>{title}</td></tr><tr><td>Menge: 1</td></tr>"
+        )
+
+    order_a, order_b = "999-1111111-1111111", "999-2222222-2222222"
+    lamp, cable = ("B0LAMP0001", "Alphamarke Leselampe"), ("B0CABLE002", "Betamarke Kabel 2 m")
+    parcels = _run(
+        *mail("Versendet", order_a, ID_A, _item(lamp[0], title=lamp[1]), hour=6),
+        *mail("Versendet", order_b, ID_B, _item(cable[0], title=cable[1]), hour=7),
+    )
+    both = (_item(lamp[0], title=lamp[1]), _item(cable[0], title=cable[1]))
+    _mail(parcels, *mail("In Zustellung", order_a, ID_A, *both, hour=9))
+    assert _status(parcels) == {A: OUT, B: OUT}
+    pictures = (picture_only(*lamp), picture_only(*cable))
+    _mail(parcels, *mail("Zugestellt", order_a, ID_A, *pictures, hour=12))
+    assert _status(parcels) == {A: DELIVERED, B: DELIVERED}
 
 
 # ----- through the coordinator: one box, one push -----
