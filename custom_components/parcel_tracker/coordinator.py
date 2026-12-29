@@ -120,6 +120,7 @@ from .mail.apply import (
     mark_received,
     order_of,
     own_number,
+    parcels_named,
     tells_newer,
     unlink_tracking,
 )
@@ -1164,10 +1165,14 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         nothing and is read again when it comes back, so a later version can read what
         this one could not.
 
-        ``mailbox``: the key of the mailbox it was read from, None for a mail handed in.
+        ``mailbox``: the key of the mailbox it was read from, None for a mail handed in. It
+        told of the parcel also if the mail changes nothing any more, because another
+        mailbox held it too: whose parcel it is depends on it (``effective_owner``).
         """
         try:
             if item.message_id and item.message_id in self.store.message_ids:
+                for update in item.result.updates if item.result else ():
+                    self._note_mailbox_of(update, mailbox)
                 return FOLDER_PROCESSED
             if item.stale:
                 return None  # too old to say anything about today's parcels
@@ -1207,6 +1212,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                     self._note_mailbox(change.parcel, mailbox)
                 for number in self.store.parcels.keys() - known:
                     self._note_mailbox(self.store.parcels[number], mailbox)
+                self._note_mailbox_of(update, mailbox)
                 for number, ref in typed.items():
                     order = self.store.parcels.get(number)
                     if order is not None and order.tracking_ref != ref:
@@ -1245,6 +1251,11 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         """Remember that this mailbox told of the parcel, for its default person."""
         if key is not None and key not in parcel.mailboxes:
             parcel.mailboxes.append(key)
+
+    def _note_mailbox_of(self, update: MailUpdate, key: str | None) -> None:
+        """The same for the parcels a mail names, whether or not it changes them."""
+        for parcel in parcels_named(self.store.parcels, update):
+            self._note_mailbox(parcel, key)
 
     def _removed_lately(self, update: MailUpdate) -> bool:
         """A late mail about a parcel the cleanup just removed (``REMOVED_KEEP``) changes

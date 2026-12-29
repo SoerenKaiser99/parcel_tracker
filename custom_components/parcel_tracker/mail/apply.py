@@ -2286,6 +2286,26 @@ def _apply_tracking(
     return Change(target, old, False) if forwarded or named else None
 
 
+def parcels_named(parcels: dict[str, Parcel], update: MailUpdate) -> list[Parcel]:
+    """The entries a mail's number stands for, also if the mail changes nothing any more: a
+    shop's order with all its boxes, or the carrier's parcel (or the order that took it in).
+
+    Only by the number itself, as ``_apply_order`` and ``_apply_tracking`` look it up; a
+    mail that names no order (``_apply_orderless``) stands for none.
+    """
+    if not update.number:
+        return []
+    if update.carrier in SHOP_CARRIERS:
+        return _order_parcels(parcels, update.carrier, update.number)
+    number = update.number.upper()
+    return [
+        p
+        for p in parcels.values()
+        if number in (p.number, p.tracking_ref)
+        or (update.carrier == p.carrier == "gls" and gls_number(p.number) == number)
+    ]
+
+
 def apply_update(
     parcels: dict[str, Parcel],
     update: MailUpdate,

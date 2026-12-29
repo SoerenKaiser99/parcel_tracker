@@ -82,9 +82,10 @@ Das Postfach, das du unter **Einstellungen** eingetragen hast, steht als erstes 
 
 - Das Intervall, das Verschieben und das Löschen erkannter Mails stellst du unter **Einstellungen** ein. Sie gelten für alle Postfächer.
 - Die Postfächer werden nacheinander gelesen. Klappt eins nicht, laufen die anderen normal weiter.
-- Liegt dieselbe Mail in zwei Postfächern, zählt sie einmal.
+- Liegt dieselbe Mail in zwei Postfächern, zählt sie einmal. Ist nur bei einem davon eine Person eingetragen, gehört das Paket ihr. Die erste Meldung zu einem neuen Paket kann trotzdem noch an die Person bei **Unklare Pakete gehören** gehen, wenn das Postfach ohne Person zuerst gelesen wird.
 - Aus einem Postfach lassen sich auch zwei Ordner lesen: Trag es ein zweites Mal mit dem anderen Ordner ein. Denselben Ordner zweimal nimmt das Formular nicht an.
 - Entfernst du ein Postfach, löscht die Integration Anmeldung und Passwort. Mails und Pakete bleiben.
+- Gehst du auf eine Version vor den mehreren Postfächern zurück, liest sie nur das erste Postfach. Speicherst du dort die Einstellungen, gehen die weiteren Postfächer verloren und müssen nach dem nächsten Update neu eingetragen werden.
 
 !!! warning "Auch hier: nur Postfächer für Paketmails"
     Für jedes Postfach liegt ein Passwort in Home Assistant, das Vollzugriff darauf gibt. Trag nur Postfächer ein, die ausschließlich Paketmails bekommen. Willst du keine weiteren Passwörter eintragen, leitet jede Person ihre Paketmails an ein gemeinsames Paket-Postfach weiter, siehe [Filterregel anlegen](#filterregel-anlegen).

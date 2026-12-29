@@ -26,7 +26,8 @@ from custom_components.parcel_tracker.const import (
     PRIMARY_MAILBOX,
 )
 from custom_components.parcel_tracker.coordinator import ParcelCoordinator
-from custom_components.parcel_tracker.mail.apply import _fold
+from custom_components.parcel_tracker.mail.apply import _fold, parcels_named
+from custom_components.parcel_tracker.mail.base import MailUpdate
 from custom_components.parcel_tracker.mail.imap import ImapAuthError, ImapUnavailable
 from custom_components.parcel_tracker.models import Parcel
 from custom_components.parcel_tracker.store import ParcelStore
@@ -312,6 +313,106 @@ async def test_the_first_mailbox_with_a_person_keeps_the_parcel(hass):
     coord._note_mailbox(parcel, "anna")
     assert coord.effective_owner(parcel) == ANNA
     assert parcel.mailboxes == [PRIMARY_MAILBOX, "anna", "ben"]
+
+
+def _status_mail(subject: str, message_id: str, number: str = _number(7)) -> bytes:
+    return (
+        "From: DHL <noreply@dhl.de>\r\n"
+        f"Message-ID: <{message_id}@example.org>\r\nSubject: {subject}\r\nDate: {DATE}\r\n"
+        "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+        f"Sendungsnummer {number}\r\n"
+    ).encode()
+
+
+ON_ITS_WAY, DELIVERED = "Ihre Sendung ist unterwegs", "Ihre Sendung wurde zugestellt"
+
+
+@pytest.mark.parametrize("same_id", [True, False])
+async def test_a_mail_in_two_mailboxes_belongs_to_the_one_with_a_person(hass, same_id):
+    """The first mailbox names nobody, Anna's holds the same mail: it changes nothing any
+    more, but her mailbox told of the parcel all the same - and "Zugestellt" is hers."""
+    first, anna = FakeMailbox(), FakeMailbox()
+    options = {**OPTIONS, CONF_DEFAULT_OWNER: CARLA}
+    coord = await _coordinator(hass, first, {"anna": anna}, options)
+    seen = []
+    changed = coord._mail_changed
+
+    def note(change):
+        seen.append((change.parcel.status.value, coord.effective_owner(change.parcel)))
+        changed(change)
+
+    with patch.object(coord, "_mail_changed", side_effect=note):
+        for subject, name in ((ON_ITS_WAY, "x1"), (DELIVERED, "x2")):
+            first.mails = [("1", _status_mail(subject, name))]
+            anna.mails = [("1", _status_mail(subject, name if same_id else f"{name}b"))]
+            for box in coord._mailboxes:
+                box.next = None
+            await coord.async_import_mail()
+    parcel = coord.store.get(_number(7))
+    assert parcel.mailboxes == [PRIMARY_MAILBOX, "anna"]
+    assert coord.effective_owner(parcel) == ANNA
+    assert parcel.owner is None  # still only looked up, never stored
+    # Told once each. The very first news came before Anna's mailbox was read.
+    assert seen == [("in_transit", CARLA), ("delivered", ANNA)]
+
+
+async def test_a_known_mail_does_not_move_a_parcel_to_another_person(hass):
+    """Two mailboxes with a person: the first one keeps the parcel. An owner the mail
+    named and "everybody" set by hand stay as well."""
+    mails = [("1", _mail(1)), ("2", _mail(2, "carla@example.org")), ("3", _mail(3))]
+    anna, ben = FakeMailbox(mails), FakeMailbox()
+    coord = await _coordinator(hass, None, {"anna": anna, "ben": ben})
+    await coord.async_import_mail()
+    await coord.async_set_owner(_number(3), "all")
+    ben.mails = list(mails)
+    coord._mailboxes[2].next = None
+    await coord.async_import_mail()
+    owners = [coord.effective_owner(coord.store.get(_number(i))) for i in (1, 2, 3)]
+    assert owners == [ANNA, CARLA, None]
+
+
+async def test_a_known_mail_touches_no_other_parcel_and_brings_none_back(hass):
+    """Only the parcel the mail names gets the mailbox; one that was removed stays away."""
+    first, anna = FakeMailbox([(str(i), _mail(i)) for i in (1, 2, 3)]), FakeMailbox()
+    coord = await _coordinator(hass, first, {"anna": anna})
+    await coord.async_import_mail()
+    coord.store.remove(_number(3))
+    anna.mails = [("1", _mail(1)), ("3", _mail(3))]
+    coord._mailboxes[1].next = None
+    await coord.async_import_mail()
+    assert set(coord.store.parcels) == {_number(1), _number(2)}
+    assert coord.store.get(_number(1)).mailboxes == [PRIMARY_MAILBOX, "anna"]
+    assert coord.store.get(_number(2)).mailboxes == [PRIMARY_MAILBOX]
+
+
+def test_parcels_named_finds_the_entries_an_update_is_about():
+    now = dt_util.utcnow()
+
+    def entry(number, carrier, ref=None):
+        return Parcel(number, carrier, "mail", None, now, None, tracking_ref=ref)
+
+    parcels = {
+        p.number: p
+        for p in (
+            entry("AMZ1", "amazon"),
+            entry("AMZ1P2", "amazon", _number(1)),
+            entry("AMZ12", "amazon"),
+            entry(_number(2), "dhl"),
+            entry("123456789012", "gls"),
+        )
+    }
+
+    def named(carrier, number):
+        update = MailUpdate(number, carrier, None, now)
+        return [p.number for p in parcels_named(parcels, update)]
+
+    assert named("amazon", "AMZ1") == ["AMZ1", "AMZ1P2"]  # every box of the order, not AMZ12
+    assert named("dhl", _number(1)) == ["AMZ1P2"]  # the order that took the parcel in
+    assert named("dhl", _number(2)) == [_number(2)]
+    assert named("dhl", _number(3)) == []
+    assert named("gls", "12345678901") == ["123456789012"]  # typed in with its check digit
+    assert named("dhl", "12345678901") == []
+    assert named("aliexpress", "") == []  # names no order: nothing to go by
 
 
 async def test_an_order_keeps_the_person_when_it_takes_in_a_carriers_parcel(hass):
