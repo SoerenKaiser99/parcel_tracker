@@ -914,13 +914,15 @@ class ParcelTrackerOptionsFlow(OptionsFlow):
             "port": clean_port(box.get("port")),
             "security": clean_security(box.get("security")),
         }
-        present = [
+        owner = box.get("default_owner")
+        # The person stored here stays on offer while Home Assistant does not have her
+        # (person entities may load later), so an untouched form keeps her.
+        offered = [
             c.person
             for c in person_configs(entry.options)
-            if self.hass.states.get(c.person) is not None
+            if c.person == owner or self.hass.states.get(c.person) is not None
         ]
-        owner = box.get("default_owner")
-        shown = {**stored, "owner": owner if owner in present else GENERAL_OWNER}
+        shown = {**stored, "owner": owner if owner in offered else GENERAL_OWNER}
         if user_input is not None:
             if key in boxes and user_input.get(CONF_REMOVE_MAILBOX) is True:
                 return self._save_mailbox(key, None, None, passwords)
@@ -970,13 +972,15 @@ class ParcelTrackerOptionsFlow(OptionsFlow):
                 if key == NEW_MAILBOX:
                     key = uuid.uuid4().hex
                 value = {"key": key, **login}
-                if shown["owner"] in present:
+                if shown["owner"] in offered:
                     value["default_owner"] = shown["owner"]
                 return self._save_mailbox(key, value, password, passwords)
-        owners = [SelectOptionDict(value=GENERAL_OWNER, label=_GENERAL_OWNER_LABEL)] + [
-            SelectOptionDict(value=person, label=_person_name(self.hass, person))
-            for person in present
-        ]
+        owners = [SelectOptionDict(value=GENERAL_OWNER, label=_GENERAL_OWNER_LABEL)]
+        for person in offered:
+            label = _person_name(self.hass, person)
+            if self.hass.states.get(person) is None:
+                label += f" ({await _stale_hint(self.hass)})"
+            owners.append(SelectOptionDict(value=person, label=label))
         fields: dict[Any, Any] = {
             vol.Optional(CONF_IMAP_HOST, default=shown["host"] or vol.UNDEFINED): str,
             vol.Optional(CONF_IMAP_USER, default=shown["user"] or vol.UNDEFINED): str,

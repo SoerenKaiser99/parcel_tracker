@@ -333,3 +333,49 @@ async def test_a_new_first_mailbox_does_not_get_the_parcels_of_the_removed_one(h
     stored = coordinator.store.get(parcel.number)
     assert stored.mailboxes == ["anna1"]
     assert coordinator.effective_owner(stored) is None
+
+
+@pytest.mark.parametrize("key", [PRIMARY_MAILBOX, "anna1"])
+async def test_an_untouched_form_keeps_a_person_missing_in_home_assistant(hass, key):
+    entry = _entry(hass, ANNA_BOX, imap_default_owner=ANNA)
+    options, data = dict(entry.options), dict(entry.data)
+    hass.states.async_remove(ANNA)
+    result = await _open_box(hass, entry, key)
+    assert _options_of(result, "mailbox_owner")[1:] == [
+        {"value": ANNA, "label": f"{ANNA} (no longer in Home Assistant)"}
+    ]
+    result, login = await _submit(hass, result, {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert login.call_count == 0
+    assert dict(entry.options) == options
+    assert dict(entry.data) == data
+
+
+async def test_a_missing_person_can_be_unset_and_survives_a_form_error(hass):
+    entry = _entry(hass, ANNA_BOX)
+    hass.states.async_remove(ANNA)
+    result, _ = await _submit(
+        hass, await _open_box(hass, entry, "anna1"), {"imap_password": "neu"}, ImapAuthError("x")
+    )
+    assert result["errors"]
+    assert _frontend_initial(_fields(result))["mailbox_owner"] == ANNA
+    result, _ = await _submit(hass, result, {"mailbox_owner": "default"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "default_owner" not in entry.options[CONF_MAILBOXES][0]
+
+
+async def test_a_missing_person_is_offered_to_no_other_mailbox(hass):
+    entry = _entry(hass, ANNA_BOX)
+    hass.states.async_remove(ANNA)
+    for key in (PRIMARY_MAILBOX, "new"):
+        result = await _open_box(hass, entry, key)
+        assert [o["value"] for o in _options_of(result, "mailbox_owner")] == ["default"]
+
+
+async def test_a_person_no_longer_set_up_here_is_not_kept(hass):
+    """Removed under "Personen" on purpose: not offered, and gone after saving."""
+    entry = _entry(hass, {**ANNA_BOX, "default_owner": BEN})
+    result = await _open_box(hass, entry, "anna1")
+    assert [o["value"] for o in _options_of(result, "mailbox_owner")] == ["default", ANNA]
+    await _submit(hass, result, {})
+    assert "default_owner" not in entry.options[CONF_MAILBOXES][0]

@@ -76,7 +76,7 @@ Bekommt jede Person im Haushalt ihre Paketmails in einem eigenen Postfach, liest
 1. **Einstellungen → Geräte & Dienste → Paket Tracker → Konfigurieren** öffnen und **Postfächer** wählen.
 2. **Neues Postfach** wählen (oder ein eingetragenes, um es zu ändern oder zu entfernen) und absenden.
 3. Server, Benutzername, Passwort und Ordner eintragen, wie oben beschrieben. Die Anmeldung wird vor dem Speichern geprüft.
-4. Bei **Unklare Pakete aus diesem Postfach gehören** wählst du auf Wunsch die Person, der das Postfach gehört. Zur Auswahl stehen die unter **Personen** eingerichteten, siehe [Pakete Personen zuordnen](#pakete-personen-zuordnen).
+4. Bei **Unklare Pakete aus diesem Postfach gehören** wählst du auf Wunsch die Person, der das Postfach gehört. Zur Auswahl stehen die unter **Personen** eingerichteten, siehe [Pakete Personen zuordnen](#pakete-personen-zuordnen). Fehlt die eingetragene Person gerade in Home Assistant, bleibt sie gespeichert, bis du eine andere Auswahl triffst.
 
 Das Postfach, das du unter **Einstellungen** eingetragen hast, steht als erstes in derselben Liste. Hast du nur eins, musst du nichts umstellen: Es läuft nach dem Update unverändert weiter.
 
