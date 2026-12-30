@@ -40,7 +40,7 @@
     "step": {
       "init": {
         "title": "Paket Tracker",
-        "menu_options": {"settings": "Settings", "persons": "Persons"}
+        "menu_options": {"settings": "Settings", "persons": "Persons", "mailboxes": "Mailboxes"}
       },
       "settings": {
         "title": "Parcel Tracker options",
@@ -79,7 +79,7 @@
           },
           "mail": {
             "name": "Mail import (optional)",
-            "description": "Reads parcel mails from a dedicated mailbox via IMAP. Only enter a mailbox that receives nothing but parcel mails – never your main mailbox.",
+            "description": "Reads parcel mails from a dedicated mailbox via IMAP. Only enter a mailbox that receives nothing but parcel mails – never your main mailbox. More mailboxes, each with a default person: under Mailboxes.",
             "data": {
               "mail_enabled": "Mail import enabled",
               "imap_host": "IMAP server",
@@ -145,6 +145,35 @@
           }
         }
       },
+      "mailboxes": {
+        "title": "Mailboxes",
+        "description": "Every mailbox Paket Tracker reads. How often they are read and whether mails are moved applies to all of them and is set under Settings.",
+        "data": {
+          "mailbox": "Mailbox"
+        }
+      },
+      "mailbox": {
+        "title": "Mailbox",
+        "description": "Only enter a mailbox that receives nothing but parcel mails, or a folder with nothing but parcel mails.",
+        "data": {
+          "imap_host": "IMAP server",
+          "imap_user": "Username",
+          "imap_password": "Password",
+          "imap_port": "Port",
+          "imap_security": "Connection",
+          "imap_folder": "Folder",
+          "mailbox_owner": "Unclear parcels from this mailbox belong to",
+          "remove": "Remove mailbox"
+        },
+        "data_description": {
+          "imap_password": "Many providers want an app password. Leaving it empty keeps the stored password.",
+          "imap_port": "Usually 993 encrypted, 143 unencrypted.",
+          "imap_security": "“Encrypted (TLS, default)” fits every mail provider. The other two are only meant for a mail server in your own network.",
+          "imap_folder": "Only this one folder is read. “INBOX” is the inbox.",
+          "mailbox_owner": "Applies when a mail names nobody. Persons are set up under Persons.",
+          "remove": "Removes the login and the password from Home Assistant. Mails and parcels stay."
+        }
+      },
       "persons": {
         "title": "Persons",
         "description": "Pick a person to set up their addresses and notifications. Parcels whose mail names no person or several persons belong to the choice below.",
@@ -188,6 +217,8 @@
       "imap_password_missing": "Enter the mailbox password.",
       "folder_not_found": "This folder doesn't exist in the mailbox.",
       "host_required": "Enter the IMAP server of your mail provider.",
+      "user_required": "Enter the username of the mailbox.",
+      "mailbox_twice": "This folder of the mailbox is already read. Choose another mailbox or another folder.",
       "folder_reserved": "Paket Tracker files mails into this folder. Choose another folder to read.",
       "ups_auth": "UPS rejected Client ID or Secret.",
       "ups_cannot_connect": "Couldn't reach UPS. Try again later.",
@@ -211,6 +242,10 @@
     "imap_auth": {
       "title": "Parcel mailbox login rejected",
       "description": "The mail server no longer accepts the login for the parcel mailbox. Open the Parcel Tracker options and enter the current password."
+    },
+    "imap_auth_mailbox": {
+      "title": "Login to the mailbox {mailbox} rejected",
+      "description": "The mail server no longer accepts the login for the mailbox {mailbox}. Open the options of Paket Tracker, choose Mailboxes and enter the current password."
     },
     "imap_insecure": {
       "title": "Parcel mailbox is read without verified encryption",
@@ -321,6 +356,8 @@
     "calendar": {"deliveries": {"name": "Parcels"}}
   },
   "selector": {
+    "mailbox": {"options": {"new": "New mailbox"}},
+    "mailbox_owner": {"options": {"default": "as set under “Unclear parcels belong to”"}},
     "default_owner": {"options": {"all": "everyone"}},
     "configured_person": {"options": {"stale": "no longer in Home Assistant"}},
     "country": {

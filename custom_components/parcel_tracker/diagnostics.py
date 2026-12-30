@@ -251,7 +251,7 @@ async def async_get_config_entry_diagnostics(
                     entry.data.get(CONF_UPS_CLIENT_ID) and entry.data.get(CONF_UPS_CLIENT_SECRET)
                 ),
                 "track17": bool(entry.data.get(CONF_TRACK17_API_KEY)),
-                "mail": coordinator.mailbox is not None,
+                "mail": coordinator.has_mailbox,
             },
             "dhl_calls_today": state["dhl_calls_today"],
         },

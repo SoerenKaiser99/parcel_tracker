@@ -6,8 +6,8 @@ import asyncio
 import email
 import logging
 from collections import deque
-from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from email import policy
 from typing import Any
@@ -97,6 +97,7 @@ from .const import (
     NOTIFY_APP_SERVICE_PREFIX,
     NOTIFY_SERVICE_PREFIX,
     OPTIONAL_API_CARRIERS,
+    PRIMARY_MAILBOX,
     SHOP_CARRIERS,
     TICK,
     TRACK17_CARRIER_CODES,
@@ -119,6 +120,7 @@ from .mail.apply import (
     mark_received,
     order_of,
     own_number,
+    parcels_named,
     tells_newer,
     unlink_tracking,
 )
@@ -133,6 +135,7 @@ from .mail.imap import (
     MailboxClient,
     unavailable_kind,
 )
+from .mail.mailboxes import mailbox_entries, mailbox_owners
 from .mail.owner import owner_from_message
 from .models import (
     CLOSED_STATUSES,
@@ -183,6 +186,61 @@ class _ParsedMail:
     forwarded: bool = False
     # The person the mail's headers name (see ``mail.owner``); None: unclear or no persons.
     owner: str | None = None
+
+
+def login_issue_id(key: str) -> str:
+    """The repair issue of a mailbox whose login was refused; the first one's as always."""
+    return "imap_auth" if key == PRIMARY_MAILBOX else f"imap_auth_{key}"
+
+
+@dataclass
+class _Mailbox:
+    """A mailbox that is read, and how that went: each has its own waiting time."""
+
+    key: str
+    client: MailboxClient | None
+    position: int  # in the list of the options, from 1; how the log tells them apart
+    next: datetime | None = None
+    last: datetime | None = None  # start of the last import run
+    streak: int = 0
+    # "auth" | "folder" | "certificate" | "login_disabled" | "unavailable" | "error"
+    error: str | None = None
+    # The kind behind "unavailable" or "error" (an exception type or a fixed code from
+    # mail/imap.py, as in the warning): never a server's message, host or user.
+    error_kind: str | None = None
+    # Kinds of trouble ("certificate", "login_disabled", "unavailable") that were logged in
+    # this outage: each once, until an import works again.
+    told: set[str] = field(default_factory=set)
+    # Failed calls in a row with "mailbox not reachable" (any success or other kind of
+    # trouble starts the count again).
+    unavailable_streak: int = 0
+    # Deleting old recognised mails: the local day it last ran (once a day), the number
+    # deleted then (None: not yet, or it failed) and whether its failure was logged.
+    purge_day: date | None = None
+    purge_last: int | None = None
+    purge_warned: bool = False
+
+    @property
+    def label(self) -> str:
+        """The end of a log line: which mailbox, never its host or user."""
+        return "" if self.position == 1 else f" (mailbox {self.position})"
+
+    def due(self, now: datetime) -> bool:
+        return self.client is not None and (self.next is None or now >= self.next)
+
+    def works(self) -> None:
+        self.streak = self.unavailable_streak = 0
+        self.error = self.error_kind = None
+        self.told.clear()
+
+    def failed(self, now: datetime, code: str, kind: str | None = None) -> None:
+        if code != "unavailable":
+            self.unavailable_streak = 0
+        self.error = code
+        self.error_kind = kind
+        self.streak += 1
+        delay = min(MAIL_INTERVAL * 2 ** (self.streak - 1), MAIL_MAX_BACKOFF)
+        self.next = now + delay
 
 
 def _parse_one(
@@ -279,6 +337,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         carriers: dict[str, Carrier],
         mailbox: MailboxClient | None = None,
         track17: Track17Client | None = None,
+        further: Mapping[str, MailboxClient] | None = None,
     ) -> None:
         super().__init__(
             hass, _LOGGER, name=DOMAIN, update_interval=TICK, config_entry=entry
@@ -303,27 +362,14 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         self._dhl_day: date | None = None
         self._dhl_calls = 0
         self._lock = asyncio.Lock()
-        self.mailbox = mailbox
+        # The first mailbox (its client is None without one), then the further ones (#106).
+        # Their positions are those in the options "Postfächer", so the log names the same.
+        listed = list(mailbox_entries(entry.options))
+        self._mailboxes = [_Mailbox(PRIMARY_MAILBOX, mailbox, 1)] + [
+            _Mailbox(key, client, listed.index(key) + 1 if key in listed else position)
+            for position, (key, client) in enumerate((further or {}).items(), start=2)
+        ]
         self._mail_lock = asyncio.Lock()  # one import at a time (tick vs. refresh service)
-        self._mail_next: datetime | None = None
-        self._mail_streak = 0
-        self._mail_last: datetime | None = None  # start of the last import run
-        # "auth" | "folder" | "certificate" | "login_disabled" | "unavailable" | "error"
-        self._mail_error: str | None = None
-        # The kind behind "unavailable" or "error" (an exception type or a fixed code from
-        # mail/imap.py, as in the warning): never a server's message, host or user.
-        self._mail_error_kind: str | None = None
-        # Kinds of trouble ("certificate", "login_disabled", "unavailable") that were logged in this
-        # outage: each once, until an import works again.
-        self._mail_told: set[str] = set()
-        # Failed calls in a row with "mailbox not reachable" (any success or other kind
-        # of trouble starts the count again).
-        self._unavailable_streak = 0
-        # Deleting old recognised mails: the local day it last ran (once a day), the number
-        # deleted then (None: not yet, or it failed) and whether its failure was logged.
-        self._purge_day: date | None = None
-        self._purge_last: int | None = None
-        self._purge_warned = False
         self._mail_recognized = 0
         self._mail_unrecognized = 0
         # Sender domain (known shop/carrier or "other") and forwarded flag of the last
@@ -605,10 +651,25 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
 
         A stored person that is no longer set up counts as everybody.
         """
-        chosen = self.entry.options.get(CONF_DEFAULT_OWNER, DEFAULT_OWNER)
-        if chosen == DEFAULT_OWNER or not isinstance(chosen, str):
+        return self._set_up(self.entry.options.get(CONF_DEFAULT_OWNER, DEFAULT_OWNER))
+
+    def _set_up(self, person: object) -> str | None:
+        """The person if she is set up in the options, else None ("all" is no person)."""
+        if person == DEFAULT_OWNER or not isinstance(person, str):
             return None
-        return chosen if any(p.person == chosen for p in self.persons()) else None
+        return person if any(p.person == person for p in self.persons()) else None
+
+    def _mailbox_owner(self, keys: Sequence[str]) -> str | None:
+        """The default person of the first of these mailboxes that has one, while she is
+        set up and exists in Home Assistant; None: the general default person applies."""
+        if not keys:
+            return None
+        owners = mailbox_owners(self.entry.options)
+        for key in keys:
+            owner = self._set_up(owners.get(key))
+            if owner is not None and self.hass.states.get(owner) is not None:
+                return owner
+        return None
 
     def effective_default_owner(self) -> str | None:
         """The person unclear parcels go to right now: ``default_owner`` while that
@@ -624,7 +685,8 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
 
     def effective_owner(self, parcel: Parcel) -> str | None:
         """Whom the parcel belongs to now: its stored owner (detected from a mail or set
-        by hand), else the default person while she exists; None: everybody. A parcel
+        by hand), else the default person of the mailbox its mail came from, else the
+        general one, each while she exists; None: everybody. A parcel
         set to everybody by hand (``owner_manual`` without an owner) stays everybody's.
 
         The default person is never stored with a parcel, so changing it applies to the
@@ -637,7 +699,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             return parcel.owner
         if parcel.owner is None and parcel.owner_manual:
             return None
-        return self.effective_default_owner()
+        return self._mailbox_owner(parcel.mailboxes) or self.effective_default_owner()
 
     def has_own_owner(self, parcel: Parcel) -> bool:
         """The parcel has a person of its own (from a mail or set by hand) that is set up
@@ -656,6 +718,38 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
     @property
     def _notify_events(self) -> frozenset[str]:
         return frozenset(self.entry.options.get(CONF_NOTIFY_EVENTS, DEFAULT_NOTIFY_EVENTS) or ())
+
+    # ----- mailboxes -----
+    @property
+    def mailbox(self) -> MailboxClient | None:
+        """The first mailbox; None without one (further ones may be read all the same)."""
+        return self._mailboxes[0].client
+
+    @mailbox.setter
+    def mailbox(self, client: MailboxClient | None) -> None:
+        self._mailboxes[0].client = client
+
+    @property
+    def has_mailbox(self) -> bool:
+        """Is any mailbox read, the first one or a further one?"""
+        return any(box.client is not None for box in self._mailboxes)
+
+    # The state of the first mailbox, as before there were further ones.
+    @property
+    def _mail_next(self) -> datetime | None:
+        return self._mailboxes[0].next
+
+    @_mail_next.setter
+    def _mail_next(self, when: datetime | None) -> None:
+        self._mailboxes[0].next = when
+
+    @property
+    def _mail_streak(self) -> int:
+        return self._mailboxes[0].streak
+
+    @property
+    def _mail_error(self) -> str | None:
+        return self._mailboxes[0].error
 
     # ----- main loop -----
     async def _async_update_data(self) -> dict[str, Parcel]:
@@ -882,74 +976,21 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         if not self._mail_due(dt_util.utcnow()):
             return
         async with self._mail_lock:
-            now = dt_util.utcnow()
-            if self._mail_next is not None and now < self._mail_next:
+            read = False
+            # One after the other, each with its own waiting time: a mailbox that fails
+            # neither stops nor delays the next one's turn.
+            for box in self._mailboxes:
+                now = dt_util.utcnow()
+                if self._stopped or not box.due(now):
+                    continue
+                read = True
+                # Set before fetching, so a failure can't make the next tick try again
+                # at once.
+                box.next = now + self._mail_interval
+                box.last = now
+                await self._read_mailbox(box, now)
+            if not read:
                 return
-            # Set before fetching, so a failure can't make the next tick try again at once.
-            self._mail_next = now + self._mail_interval
-            self._mail_last = now
-            try:
-                await self._import_mail(self.mailbox, now)
-                await self._purge_processed(self.mailbox, now)
-            except ImapAuthError:
-                self._mail_failed(now, "auth")
-                ir.async_create_issue(
-                    self.hass,
-                    DOMAIN,
-                    "imap_auth",
-                    is_fixable=False,
-                    severity=ir.IssueSeverity.ERROR,
-                    translation_key="imap_auth",
-                )
-            except ImapFolderNotFound:
-                # Once per outage, without the folder name; no repair: the options
-                # form is where the folder is set and checked.
-                if self._mail_error != "folder":
-                    _LOGGER.warning(
-                        "The mail folder set in the options cannot be opened (renamed or "
-                        "deleted?); the mail import pauses until it is back or changed"
-                    )
-                self._mail_failed(now, "folder")
-            except ImapCertificateError:
-                # Once per outage, whatever else fails in between, and only that it was
-                # rejected: what the certificate says names the server. No repair: the
-                # options form is where the kind of connection is chosen and checked.
-                if "certificate" not in self._mail_told:
-                    self._mail_told.add("certificate")
-                    _LOGGER.warning(
-                        "The mail server's TLS certificate was not accepted; the mail "
-                        "import pauses until the certificate is valid or the connection "
-                        "is changed in the options"
-                    )
-                self._mail_failed(now, "certificate")
-            except ImapLoginDisabled:
-                # Likewise once per outage. User and password were not sent.
-                if "login_disabled" not in self._mail_told:
-                    self._mail_told.add("login_disabled")
-                    _LOGGER.warning(
-                        "The mail server accepts no login without encryption; the mail "
-                        "import pauses until the connection is changed in the options "
-                        "or the server allows it"
-                    )
-                self._mail_failed(now, "login_disabled")
-            except ImapUnavailable as err:
-                _LOGGER.debug("Parcel mailbox not reachable: %s", err)
-                self._unavailable_streak += 1
-                # From the third failed call in a row, once per outage. Only the kind
-                # of error: never host or user.
-                if self._unavailable_streak >= 3 and "unavailable" not in self._mail_told:
-                    self._mail_told.add("unavailable")
-                    _LOGGER.warning(
-                        "The mailbox could not be reached %d times in a row (%s); "
-                        "the mail import keeps retrying",
-                        self._unavailable_streak,
-                        err,
-                    )
-                self._mail_failed(now, "unavailable", unavailable_kind(err))
-            except Exception as err:  # noqa: BLE001 - isolate the import from the refresh
-                # Only the error type: mail contents never go into the log.
-                _LOGGER.warning("Mail import failed (%s); trying again later", type(err).__name__)
-                self._mail_failed(now, "error", type(err).__name__)
             # The refresh left settling the orders to this import (see
             # ``_async_update_data``): also when no mail came or the mailbox failed.
             async with self._lock:
@@ -957,20 +998,77 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                     await self.store.async_save()
 
     def _mail_due(self, now: datetime) -> bool:
-        """Does a call of ``async_import_mail`` read the mailbox now?"""
-        return (
-            self.mailbox is not None
-            and not self._mail_lock.locked()
-            and (self._mail_next is None or now >= self._mail_next)
-        )
+        """Does a call of ``async_import_mail`` read a mailbox now?"""
+        return not self._mail_lock.locked() and any(box.due(now) for box in self._mailboxes)
 
-    async def _import_mail(self, mailbox: MailboxClient, now: datetime) -> None:
-        mails = await self.hass.async_add_executor_job(mailbox.fetch_unseen)
-        ir.async_delete_issue(self.hass, DOMAIN, "imap_auth")
-        self._mail_streak = 0
-        self._mail_error = self._mail_error_kind = None
-        self._mail_told.clear()
-        self._unavailable_streak = 0
+    async def _read_mailbox(self, box: _Mailbox, now: datetime) -> None:
+        """One import from one mailbox. Never raises: trouble is noted in its state."""
+        try:
+            await self._import_mail(box, now)
+            await self._purge_processed(box, now)
+        except ImapAuthError:
+            box.failed(now, "auth")
+            self._login_issue(box)
+        except ImapFolderNotFound:
+            # Once per outage, without the folder name; no repair: the options
+            # form is where the folder is set and checked.
+            if box.error != "folder":
+                _LOGGER.warning(
+                    "The mail folder set in the options cannot be opened (renamed or "
+                    "deleted?); the mail import pauses until it is back or changed%s",
+                    box.label,
+                )
+            box.failed(now, "folder")
+        except ImapCertificateError:
+            # Once per outage, whatever else fails in between, and only that it was
+            # rejected: what the certificate says names the server. No repair: the
+            # options form is where the kind of connection is chosen and checked.
+            if "certificate" not in box.told:
+                box.told.add("certificate")
+                _LOGGER.warning(
+                    "The mail server's TLS certificate was not accepted; the mail "
+                    "import pauses until the certificate is valid or the connection "
+                    "is changed in the options%s",
+                    box.label,
+                )
+            box.failed(now, "certificate")
+        except ImapLoginDisabled:
+            # Likewise once per outage. User and password were not sent.
+            if "login_disabled" not in box.told:
+                box.told.add("login_disabled")
+                _LOGGER.warning(
+                    "The mail server accepts no login without encryption; the mail "
+                    "import pauses until the connection is changed in the options "
+                    "or the server allows it%s",
+                    box.label,
+                )
+            box.failed(now, "login_disabled")
+        except ImapUnavailable as err:
+            _LOGGER.debug("Parcel mailbox not reachable: %s", err)
+            box.unavailable_streak += 1
+            # From the third failed call in a row, once per outage. Only the kind
+            # of error: never host or user.
+            if box.unavailable_streak >= 3 and "unavailable" not in box.told:
+                box.told.add("unavailable")
+                _LOGGER.warning(
+                    "The mailbox could not be reached %d times in a row (%s); "
+                    "the mail import keeps retrying%s",
+                    box.unavailable_streak,
+                    err,
+                    box.label,
+                )
+            box.failed(now, "unavailable", unavailable_kind(err))
+        except Exception as err:  # noqa: BLE001 - isolate the import from the refresh
+            # Only the error type: mail contents never go into the log.
+            _LOGGER.warning(
+                "Mail import failed (%s); trying again later%s", type(err).__name__, box.label
+            )
+            box.failed(now, "error", type(err).__name__)
+
+    async def _import_mail(self, box: _Mailbox, now: datetime) -> None:
+        mails = await self.hass.async_add_executor_job(box.client.fetch_unseen)
+        ir.async_delete_issue(self.hass, DOMAIN, login_issue_id(box.key))
+        box.works()
         if not mails:
             return
         parsed = await self.hass.async_add_executor_job(
@@ -985,7 +1083,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         async with self._lock:
             known = set(self.store.parcels)
             dispositions = [
-                (uid, self._handle_mail(item, now))
+                (uid, self._handle_mail(item, now, box.key))
                 for (uid, _), item in zip(mails, parsed, strict=True)
             ]
             self._settle_orders(now)
@@ -997,7 +1095,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             self._fire_added_all(added)
         try:
             await self.hass.async_add_executor_job(
-                mailbox.finish, dispositions, self._move_processed
+                box.client.finish, dispositions, self._move_processed
             )
         except (ImapAuthError, ImapUnavailable) as err:
             # Mails were fetched with PEEK and stay unseen. The next fetch skips the applied
@@ -1005,7 +1103,7 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             # counted and logged only once (``_unrecognized``).
             _LOGGER.debug("Could not file processed mails: %s", err)
 
-    async def _purge_processed(self, mailbox: MailboxClient, now: datetime) -> None:
+    async def _purge_processed(self, box: _Mailbox, now: datetime) -> None:
         """Delete old mails in Paket-Tracker-Verarbeitet, at most once a (local) day.
 
         Called after a fetch that worked. Never raises: a failure is one warning (only the
@@ -1014,39 +1112,51 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         """
         if not self._purge_enabled:
             return
-        purge = getattr(mailbox, "purge_processed", None)
+        purge = getattr(box.client, "purge_processed", None)
         today = dt_util.as_local(now).date()
-        if not callable(purge) or self._purge_day == today:
+        if not callable(purge) or box.purge_day == today:
             return
-        self._purge_day = today
+        box.purge_day = today
         try:
             count = await self.hass.async_add_executor_job(
                 purge, self._delete_processed_days, today
             )
         except Exception as err:  # noqa: BLE001 - never stops the import
             # Refused EXPUNGE: the mails stay (marked), none counts as deleted.
-            self._purge_last = 0 if isinstance(err, ImapExpungeRefused) else None
-            if not self._purge_warned:
-                self._purge_warned = True
+            box.purge_last = 0 if isinstance(err, ImapExpungeRefused) else None
+            if not box.purge_warned:
+                box.purge_warned = True
                 _LOGGER.warning(
                     "Could not delete old recognised mails (%s); the mail import goes on, "
-                    "the next try is tomorrow",
+                    "the next try is tomorrow%s",
                     type(err).__name__,
+                    box.label,
                 )
             return
-        self._purge_warned = False
-        self._purge_last = count if isinstance(count, int) else None
+        box.purge_warned = False
+        box.purge_last = count if isinstance(count, int) else None
 
-    def _mail_failed(self, now: datetime, code: str, kind: str | None = None) -> None:
-        if code != "unavailable":
-            self._unavailable_streak = 0
-        self._mail_error = code
-        self._mail_error_kind = kind
-        self._mail_streak += 1
-        delay = min(MAIL_INTERVAL * 2 ** (self._mail_streak - 1), MAIL_MAX_BACKOFF)
-        self._mail_next = now + delay
+    def _login_issue(self, box: _Mailbox) -> None:
+        """A repair for a refused login: a further mailbox has its own and is named by its
+        user (as in the options), so it is clear whose password to enter."""
+        first = box.key == PRIMARY_MAILBOX
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            login_issue_id(box.key),
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="imap_auth" if first else "imap_auth_mailbox",
+            translation_placeholders=None if first else {"mailbox": self._mailbox_user(box.key)},
+        )
 
-    def _handle_mail(self, item: _ParsedMail, now: datetime) -> str | None:
+    def _mailbox_user(self, key: str) -> str:
+        """The user of a further mailbox as set in the options ('' if there is none)."""
+        return str(mailbox_entries(self.entry.options).get(key, {}).get("user") or "")
+
+    def _handle_mail(
+        self, item: _ParsedMail, now: datetime, mailbox: str | None = None
+    ) -> str | None:
         """Apply one parsed mail; return its target folder (None = only mark seen).
 
         Only a mail that is applied is remembered by its Message-ID, before its first
@@ -1054,9 +1164,15 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         mail that told nothing (not recognised, ignored, too old, not readable) changed
         nothing and is read again when it comes back, so a later version can read what
         this one could not.
+
+        ``mailbox``: the key of the mailbox it was read from, None for a mail handed in. It
+        told of the parcel also if the mail changes nothing any more, because another
+        mailbox held it too: whose parcel it is depends on it (``effective_owner``).
         """
         try:
             if item.message_id and item.message_id in self.store.message_ids:
+                for update in item.result.updates if item.result else ():
+                    self._note_mailbox_of(update, mailbox)
                 return FOLDER_PROCESSED
             if item.stale:
                 return None  # too old to say anything about today's parcels
@@ -1087,9 +1203,16 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                     for p in self.store.parcels.values()
                     if p.tracking_manual
                 }
+                known = set(self.store.parcels)
                 change = apply_update(
                     self.store.parcels, update, now, self.gift_mode, item.owner
                 )
+                # Before anything is told: whom a parcel belongs to decides who hears of it.
+                if change:
+                    self._note_mailbox(change.parcel, mailbox)
+                for number in self.store.parcels.keys() - known:
+                    self._note_mailbox(self.store.parcels[number], mailbox)
+                self._note_mailbox_of(update, mailbox)
                 for number, ref in typed.items():
                     order = self.store.parcels.get(number)
                     if order is not None and order.tracking_ref != ref:
@@ -1123,6 +1246,16 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             return FOLDER_UNRECOGNIZED
         self._mail_recognized += 1
         return FOLDER_PROCESSED
+
+    def _note_mailbox(self, parcel: Parcel, key: str | None) -> None:
+        """Remember that this mailbox told of the parcel, for its default person."""
+        if key is not None and key not in parcel.mailboxes:
+            parcel.mailboxes.append(key)
+
+    def _note_mailbox_of(self, update: MailUpdate, key: str | None) -> None:
+        """The same for the parcels a mail names, whether or not it changes them."""
+        for parcel in parcels_named(self.store.parcels, update):
+            self._note_mailbox(parcel, key)
 
     def _removed_lately(self, update: MailUpdate) -> bool:
         """A late mail about a parcel the cleanup just removed (``REMOVED_KEEP``) changes
@@ -2436,43 +2569,48 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                 "error_streak": self._t17_streak,
             },
             "mail_import": {
-                "configured": self.mailbox is not None,
-                # Only whether another folder than INBOX is read, never its name.
-                "custom_folder": getattr(self.mailbox, "custom_folder", False) is True,
-                # Only whether another port than 993 is used, never the port; the kind
-                # of connection is one of three fixed words.
-                "custom_port": getattr(self.mailbox, "custom_port", False) is True,
-                "security": (
-                    security
-                    if (security := getattr(self.mailbox, "security", None)) in IMAP_SECURITIES
-                    else None
-                ),
+                **self._mailbox_state(self._mailboxes[0]),
                 "interval_minutes": int(self._mail_interval.total_seconds() // 60),
-                "last_run": self._mail_last.isoformat() if self._mail_last else None,
-                # After an error this is the end of the backoff (see error_streak).
-                "next_run": self._mail_next.isoformat() if self._mail_next else None,
-                "last_error": self._mail_error,
-                "last_error_kind": self._mail_error_kind,
-                "error_streak": self._mail_streak,
                 "recognized": self._mail_recognized,
                 "unrecognized": self._mail_unrecognized,
                 "amazon_misses": self._amazon_misses,
                 "known_message_ids": len(self.store.message_ids),
                 "last_unrecognized": [dict(item) for item in self.unrecognized_mails],
-                # How mails were filed: MOVE/UIDPLUS, the server's namespace prefix and
-                # delimiter (fixed words only), whether the two folders were found or
-                # created, the last filing problem. None without a mailbox.
-                "filing": (
-                    filing()
-                    if callable(filing := getattr(self.mailbox, "filing_state", None))
-                    else None
-                ),
-                # Deleting recognised mails: only whether it is on and how many went the
-                # last time (None: not run yet or failed), never the days or a folder.
-                "delete_processed": {
-                    "enabled": self.mailbox is not None and self._purge_enabled,
-                    "last_deleted": self._purge_last,
-                },
+                # In the order of the options.
+                "further_mailboxes": [self._mailbox_state(box) for box in self._mailboxes[1:]],
+            },
+        }
+
+    def _mailbox_state(self, box: _Mailbox) -> dict[str, Any]:
+        """The state of one mailbox for the diagnostics: never its key, host or user."""
+        filing = getattr(box.client, "filing_state", None)
+        security = getattr(box.client, "security", None)
+        return {
+            "configured": box.client is not None,
+            "position": box.position,  # "(mailbox 2)" in the log
+            # Only whether another folder than INBOX is read, never its name.
+            "custom_folder": getattr(box.client, "custom_folder", False) is True,
+            # Only whether another port than 993 is used, never the port; the kind
+            # of connection is one of three fixed words.
+            "custom_port": getattr(box.client, "custom_port", False) is True,
+            "security": security if security in IMAP_SECURITIES else None,
+            # Only whether unclear parcels go to a person of this mailbox, never who.
+            "default_owner": self._mailbox_owner([box.key]) is not None,
+            "last_run": box.last.isoformat() if box.last else None,
+            # After an error this is the end of the backoff (see error_streak).
+            "next_run": box.next.isoformat() if box.next else None,
+            "last_error": box.error,
+            "last_error_kind": box.error_kind,
+            "error_streak": box.streak,
+            # How mails were filed: MOVE/UIDPLUS, the server's namespace prefix and
+            # delimiter (fixed words only), whether the two folders were found or
+            # created, the last filing problem. None without a mailbox.
+            "filing": filing() if callable(filing) else None,
+            # Deleting recognised mails: only whether it is on and how many went the
+            # last time (None: not run yet or failed), never the days or a folder.
+            "delete_processed": {
+                "enabled": box.client is not None and self._purge_enabled,
+                "last_deleted": box.purge_last,
             },
         }
 
@@ -2867,7 +3005,8 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                 and parcel.track17_next_at > now + TRACK17_FIRST_POLL
             ):
                 parcel.track17_next_at = now
-        # Also check the mailbox now, even while an error backoff is running
+        # Also check the mailboxes now, even while an error backoff is running
         # (an import already in progress still wins via the mail lock).
-        self._mail_next = None
+        for box in self._mailboxes:
+            box.next = None
         await self.async_refresh()

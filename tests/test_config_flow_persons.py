@@ -90,7 +90,7 @@ async def test_options_start_with_a_menu(hass):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "init"
-    assert result["menu_options"] == ["settings", "persons"]
+    assert result["menu_options"] == ["settings", "persons", "mailboxes"]
 
 
 async def test_settings_from_the_menu_are_the_known_form(hass):

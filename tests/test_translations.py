@@ -386,7 +386,9 @@ def test_set_gift_service_translations_present():
 def test_persons_translations_present():
     for name in ("strings.json", "translations/de.json"):
         options = _load(name)["options"]
-        assert set(options["step"]["init"]["menu_options"]) == {"settings", "persons"}
+        assert set(options["step"]["init"]["menu_options"]) == {
+            "settings", "persons", "mailboxes",
+        }
         assert set(options["step"]["persons"]["data"]) == {
             "configured_person",
             "person",
@@ -403,6 +405,7 @@ def test_persons_translations_present():
     assert options["step"]["init"]["menu_options"] == {
         "settings": "Einstellungen",
         "persons": "Personen",
+        "mailboxes": "Postfächer",
     }
     assert options["step"]["persons"]["data"]["person"] == "Person"
     assert options["step"]["persons"]["data"]["default_owner"] == "Unklare Pakete gehören"
@@ -428,3 +431,24 @@ def test_persons_translations_present():
         person["data_description"]["addresses"]
     )
     assert options["step"]["persons"]["data"]["configured_person"]
+
+
+def test_mailboxes_translations_present():
+    """#106: further mailboxes, each with a default person and a login repair of its own."""
+    for name in ("strings.json", "translations/de.json"):
+        strings = _load(name)
+        steps = strings["options"]["step"]
+        assert set(steps["mailboxes"]["data"]) == {"mailbox"}
+        fields = {
+            "imap_host", "imap_user", "imap_password", "imap_port", "imap_security",
+            "imap_folder", "mailbox_owner", "remove",
+        }
+        assert set(steps["mailbox"]["data"]) == fields
+        assert {"mailbox_twice", "user_required"} <= set(strings["options"]["error"])
+        assert "{mailbox}" in strings["issues"]["imap_auth_mailbox"]["title"]
+        assert set(strings["selector"]["mailbox"]["options"]) == {const.NEW_MAILBOX}
+        assert set(strings["selector"]["mailbox_owner"]["options"]) == {const.GENERAL_OWNER}
+    german = _load("translations/de.json")
+    assert german["options"]["step"]["mailbox"]["data"]["mailbox_owner"] == (
+        "Unklare Pakete aus diesem Postfach gehören"
+    )
