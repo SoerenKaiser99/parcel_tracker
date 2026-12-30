@@ -2700,12 +2700,29 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                 raise ValueError("already_delivered")
             now = dt_util.utcnow()
             mark_received(parcel, now)
+            parcel.receipt_confirmed = True
             self._announced.pop(parcel.number, None)
             self._forget_idle_carriers()
             if old is not ParcelStatus.DELIVERED:
                 # (a parcel nobody told anything about yet had no status: "unknown")
                 self._fire(parcel, old or ParcelStatus.UNKNOWN)
             self._settle_orders(now)
+            await self.store.async_save()
+            self.async_set_updated_data(dict(self.store.parcels))
+
+    async def async_confirm_parcel(self, number: str, confirmed: bool) -> None:
+        """Record physical receipt independently of the carrier's delivery event."""
+        async with self._lock:
+            parcel = self.store.parcels[normalize(number)]
+            if (
+                parcel.outgoing
+                or parcel.status is not ParcelStatus.DELIVERED
+                or parcel.assumed_delivered
+            ):
+                raise ValueError("receipt_unavailable")
+            if parcel.receipt_confirmed == confirmed:
+                return
+            parcel.receipt_confirmed = confirmed
             await self.store.async_save()
             self.async_set_updated_data(dict(self.store.parcels))
 
@@ -2737,6 +2754,8 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
                     await self.store.async_save()
                 return
             parcel.outgoing = outgoing
+            if outgoing:
+                parcel.receipt_confirmed = False
             parcel.outgoing_manual = True
             # (a push still held back, e.g. right after a start, was for the old direction)
             parcel.unannounced_from = None

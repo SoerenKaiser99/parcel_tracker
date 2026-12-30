@@ -66,6 +66,7 @@ Verschwindet ein Paket aus der Liste (gelöscht oder nach der eingestellten Zahl
 | `progress` | Schritt des Fortschrittsbalkens (0 = nicht gezeigt) |
 | `delivered_at` | Zustellzeitpunkt |
 | `assumed_delivered` | `true` bei einer Bestellung, die ohne Zustellmail abgeschlossen wurde, sonst `false` |
+| `receipt_confirmed` | Persönlicher Empfang bestätigt. Für offene Bestätigungen auf Zustand `delivered`, `outgoing: false`, `assumed_delivered: false` und `receipt_confirmed: false` prüfen. |
 | `manual_delivered` | `true`, wenn das Paket von Hand als erhalten markiert wurde (Knopf „Erhalten“ oder Dienst `parcel_tracker.mark_delivered`), sonst `false` |
 | `events` | Verlauf: Liste aus `timestamp`, `text` und `location` |
 | `tracking_ref` | Sendungsnummer des Paketdienstes, die eine Shop-Bestellung übernommen hat |
@@ -208,6 +209,10 @@ Bezeichnung eines Pakets ändern.
 |---|---|---|
 | `number` | ja | Nummer des Pakets |
 | `name` | nein | neue Bezeichnung; leer entfernt sie |
+
+### `parcel_tracker.confirm_parcel`
+
+Bestätigt den persönlichen Empfang eines zugestellten, eingehenden Pakets. Gib die `number` vom Paketsensor an. Mit `confirmed: false` nimmst du die Bestätigung zurück. Die Zustellmeldung des Paketdienstes bleibt erhalten.
 
 ### `parcel_tracker.mark_delivered`
 

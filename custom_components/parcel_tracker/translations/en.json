@@ -263,6 +263,7 @@
     "empty": {"message": "Enter a tracking number."},
     "unknown_carrier": {"message": "Unknown carrier."},
     "not_tracked": {"message": "This parcel isn't in the list."},
+    "receipt_unavailable": {"message": "Only delivered incoming parcels can be confirmed."},
     "already_delivered": {"message": "This parcel is already delivered."},
     "cancelled": {"message": "This order was cancelled, nothing more is coming."},
     "not_an_order": {"message": "Only a shop order (Amazon, eBay, AliExpress, Eventim) takes a tracking number."},
@@ -375,6 +376,18 @@
       "fields": {
         "number": {"name": "Tracking number", "description": "Parcel to rename."},
         "name": {"name": "Name", "description": "New label, empty to clear."}
+      }
+    },
+    "confirm_parcel": {
+      "name": "Confirm receipt",
+      "description": "Only delivered incoming parcels can be confirmed.",
+      "fields": {
+        "number": {
+          "name": "Tracking number"
+        },
+        "confirmed": {
+          "name": "Received"
+        }
       }
     },
     "mark_delivered": {

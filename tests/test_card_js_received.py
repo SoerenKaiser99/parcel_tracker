@@ -112,9 +112,20 @@ click("received-confirm").then(() => {
   out.refused = state();
   out.answer = true;
   return click("received-confirm");
-}).then(() => {
+}).then(async () => {
   out.confirmed = { ...state(), call: calls[calls.length - 1] };
   out.renders = renders;
+  const receipt = { ...parcel, receipt_confirmed: false };
+  const button = { addEventListener: (_, fn) => { button.tap = fn; } };
+  out.receipt = { calls: [], waiting: card._receiptHtml([receipt], "delivered"),
+    hidden: card._receiptHtml([receipt], "in_transit"),
+    sent: card._receiptHtml([{ ...receipt, outgoing: true }], "delivered") };
+  card._call = async (name, data) => out.receipt.calls.push([name, data]);
+  card._wireReceipt({ querySelector: () => button }, [receipt]);
+  await button.tap();
+  receipt.receipt_confirmed = true;
+  out.receipt.done = card._receiptHtml([receipt], "delivered");
+  await button.tap();
   console.log(JSON.stringify(out));
 });
 """
@@ -231,3 +242,13 @@ def test_the_action_row_wraps():
     source = BUNDLED_CARD.read_text(encoding="utf-8")
     rule = re.search(r"\.actions \{([^}]*)\}", source).group(1)
     assert "display:flex" in rule and "flex-wrap:wrap" in rule
+
+
+def test_receipt_toggle(card):
+    result = card["receipt"]
+    assert 'aria-pressed="false"' in result["waiting"]
+    assert 'aria-pressed="true"' in result["done"]
+    assert result["sent"] == result["hidden"] == ""
+    assert result["calls"] == [
+        ["confirm_parcel", {"number": "X1", "confirmed": value}] for value in (True, False)
+    ]

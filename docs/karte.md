@@ -152,6 +152,12 @@ Auch eine Bestellung, die schon „Abgeschlossen (ohne Zustellbestätigung)“ i
 
 Für Automationen gibt es dasselbe als Dienst: [`parcel_tracker.mark_delivered`](sensoren.md#parcel_trackermark_delivered).
 
+### Empfang nach der Zustellung bestätigen
+
+Bei einem zugestellten Paket zeigt die Karte einen grauen Haken. Hast du es in der Hand, tippe darauf. Der Haken wird grün. Ein zweiter Tipp nimmt die Bestätigung zurück. Die Zustellzeit und die Frist zum Ausblenden bleiben gleich. Bei mehreren Bestellungen im selben Paket gilt der Haken für alle zusammen.
+
+Für Automationen gibt es das Attribut `receipt_confirmed` am Paketsensor und die Aktion `parcel_tracker.confirm_parcel` mit `number` und optional `confirmed: false` zum Zurücknehmen.
+
 ### Sendungsnummer eintragen
 
 Verschickt ein Händler über Amazon mit DHL, DPD oder Hermes, kennt die Bestellung die Nummer des Paketdienstes oft nicht, und dessen Mail steht als eigenes Paket in der Liste. Dann trägst du die Nummer selbst ein.

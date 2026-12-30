@@ -243,6 +243,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         except ValueError as err:
             raise _err("cancelled" if str(err) == "cancelled" else "already_delivered") from err
 
+    async def confirm_parcel(call: ServiceCall) -> None:
+        try:
+            await _coordinator(hass).async_confirm_parcel(
+                call.data["number"], call.data["confirmed"]
+            )
+        except KeyError as err:
+            raise _err("not_tracked") from err
+        except ValueError as err:
+            raise _err("receipt_unavailable") from err
+
     async def set_tracking_number(call: ServiceCall) -> None:
         try:
             await _coordinator(hass).async_set_tracking(
@@ -331,6 +341,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(
         DOMAIN, "mark_delivered", mark_delivered,
         schema=vol.Schema({vol.Required("number"): number}),
+    )
+    hass.services.async_register(
+        DOMAIN, "confirm_parcel", confirm_parcel,
+        schema=vol.Schema({
+            vol.Required("number"): number,
+            vol.Optional("confirmed", default=True): cv.boolean,
+        }),
     )
     hass.services.async_register(
         DOMAIN, "set_tracking_number", set_tracking_number,

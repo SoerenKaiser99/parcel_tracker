@@ -34,6 +34,17 @@ rename_parcel:
     name:
       selector:
         text:
+confirm_parcel:
+  fields:
+    number:
+      required: true
+      selector:
+        text: {}
+    confirmed:
+      default: true
+      selector:
+        boolean: {}
+
 mark_delivered:
   fields:
     number:

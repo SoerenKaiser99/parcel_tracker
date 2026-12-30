@@ -176,6 +176,7 @@ class ParcelSensor(CoordinatorEntity[ParcelCoordinator], SensorEntity):
             "assumed_delivered": p.assumed_delivered,
             # The user marked the parcel as received ("Erhalten").
             "manual_delivered": p.manual_delivered,
+            "receipt_confirmed": p.receipt_confirmed,
             "events": [e.to_dict() for e in r.events] if r else [],
             "tracking_ref": p.tracking_ref,
             "tracking_carrier": p.tracking_carrier,

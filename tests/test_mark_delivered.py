@@ -513,6 +513,28 @@ async def test_the_service_tells_a_cancelled_order_apart(hass, entry):
     assert (err.value.translation_domain, err.value.translation_key) == (DOMAIN, "cancelled")
 
 
+async def test_confirm_parcel_is_reversible_and_keeps_delivery(hass, entry):
+    parcel = entry.runtime_data.store.parcels[DHL]
+
+    async def confirm(**data):
+        await hass.services.async_call(
+            DOMAIN, "confirm_parcel", {"number": DHL, **data}, blocking=True
+        )
+
+    with pytest.raises(ServiceValidationError):
+        await confirm()
+    parcel.result = _result(ParcelStatus.DELIVERED)
+    before = parcel.to_dict()
+    await confirm()
+    assert parcel.receipt_confirmed
+    assert type(parcel).from_dict(parcel.to_dict()).receipt_confirmed
+    await confirm(confirmed=False)
+    assert parcel.to_dict() == before
+    parcel.outgoing = True
+    with pytest.raises(ServiceValidationError):
+        await confirm()
+
+
 async def test_service_errors(hass, entry):
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(

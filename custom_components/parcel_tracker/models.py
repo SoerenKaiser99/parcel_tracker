@@ -270,6 +270,7 @@ class Parcel:
     # it is delivered and stays exactly as marked, whatever a carrier, 17track or a mail
     # says afterwards. Persisted; a parcel stored by an older version has no mark.
     manual_delivered: bool = False
+    receipt_confirmed: bool = False
     # The user marked the parcel as a gift ("Geschenkmodus"): it is shown as
     # "Geschenk · <neutral name>" everywhere (see ``display_name``), also against a typed
     # name. Persisted; a parcel stored by an older version is no gift.
@@ -428,6 +429,7 @@ class Parcel:
             "gls_probes": self.gls_probes,
             "name_manual": self.name_manual,
             "manual_delivered": self.manual_delivered,
+            "receipt_confirmed": self.receipt_confirmed,
             "gift": self.gift,
             "gift_for": list(self.gift_for),
             "owner": self.owner,
@@ -485,6 +487,7 @@ class Parcel:
             gls_probes=_count(data.get("gls_probes")),
             name_manual=data.get("name_manual") is True,
             manual_delivered=data.get("manual_delivered") is True,
+            receipt_confirmed=data.get("receipt_confirmed", data.get("manual_delivered")) is True,
             gift=data.get("gift") is True,
             gift_for=_persons(data.get("gift_for")),
             owner=(

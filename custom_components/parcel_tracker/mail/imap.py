@@ -638,7 +638,10 @@ class MailboxClient:
         """(uid, raw message) of the folder's unseen mails, oldest first, not marked."""
         conn = self._connect()
         try:
-            status, data = conn.uid("SEARCH", None, "UNSEEN")
+            # Leave Deutsche Post letter previews in the inbox for Briefankündigung.
+            status, data = conn.uid(
+                "SEARCH", None, "UNSEEN", "NOT", "FROM", '"ankuendigung@brief.deutschepost.de"'
+            )
             if status != "OK":
                 raise ImapUnavailable("search failed")
             uids = [u.decode() for u in (data[0] or b"").split()][:FETCH_LIMIT]

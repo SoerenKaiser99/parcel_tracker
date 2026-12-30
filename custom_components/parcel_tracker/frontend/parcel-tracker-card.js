@@ -1189,6 +1189,8 @@ class ParcelTrackerCard extends HTMLElement {
         .bar i.on { background:var(--primary-color); }
         .pickup { font-size:12px; padding:2px 8px; border-radius:6px; background:var(--warning-color); color:var(--text-primary-color); }
         .done { opacity:.55; }
+        .done:has(.receipt) { opacity:1; }
+        .done:has(.receipt) > :not(.gline), .done .gline .row-toggle:has(+ .receipt) { opacity:.65; }
         .detail { margin-top:10px; font-size:12px; color:var(--secondary-text-color); line-height:1.6; }
         .ev { padding-inline-start:1em; text-indent:-1em; }
         .member { padding:6px 0; border-top:1px solid var(--divider-color); }
@@ -1231,6 +1233,10 @@ class ParcelTrackerCard extends HTMLElement {
         .giftpick label { display:flex; align-items:center; gap:8px; min-height:32px; cursor:pointer; }
         .giftpick input { flex:none; width:18px; height:18px; margin:0; accent-color:var(--primary-color); }
         .giftpick .muted { color:var(--secondary-text-color); }
+        .receipt { display:grid; place-items:center; width:44px; height:44px; flex:none;
+          border:0; background:transparent; color:var(--secondary-text-color, #888); cursor:pointer; padding:0; }
+        .receipt[aria-pressed="true"] { color:var(--success-color, #329b54); }
+        .receipt svg { width:26px; height:26px; }
         .gline { display:flex; align-items:center; gap:6px; }
         .gline .row-toggle { flex:1 1 auto; min-width:0; }
         .giftbox { flex:none; display:inline-grid; place-items:center; width:28px; height:28px; margin:-4px 0; padding:0; border:none; border-radius:50%; color:var(--primary-color); --mdc-icon-size:18px; }
@@ -2149,6 +2155,34 @@ class ParcelTrackerCard extends HTMLElement {
     });
   }
 
+  _receiptHtml(members, state) {
+    if (state !== DONE || members.some((m) => isOutgoing(m) || m.assumed_delivered
+      || typeof m.receipt_confirmed !== "boolean")) return "";
+    const checked = members.every((m) => m.receipt_confirmed);
+    const label = checked ? "Erhalten – Bestätigung zurücknehmen" : "Empfang bestätigen";
+    return `<button type="button" class="receipt" aria-pressed="${checked}" aria-label="${label}" title="${label}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        ${checked ? '<circle cx="12" cy="12" r="10" stroke-width="1.5"/>' : ""}
+        <path d="M6.5 12.5l3.5 3.5 7.5-8"/></svg></button>`;
+  }
+
+  _wireReceipt(item, members) {
+    const button = item.querySelector(".receipt");
+    if (!button) return;
+    button.addEventListener("click", async () => {
+      const confirmed = !members.every((m) => m.receipt_confirmed);
+      button.disabled = true;
+      try {
+        for (const m of members) {
+          if (m.receipt_confirmed !== confirmed &&
+              !(await this._call("confirm_parcel", { number: m.number, confirmed }))) break;
+        }
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   // One parcel's row: the head (name, day), the line below and, opened, its details.
   _parcelItem(st, t17, today) {
     const a = st.attributes;
@@ -2177,9 +2211,10 @@ class ParcelTrackerCard extends HTMLElement {
     const toggle = `<button type="button" class="row-toggle" aria-expanded="${open ? "true" : "false"}" data-number="${esc(a.number)}" data-a="toggle">
         <span class="top"><span class="name">${this._icon(a.carrier)}${nameHtml(a.name || a.number, a.name ? a.more_items : 0)}</span>${right}<span class="chev" aria-hidden="true"></span></span>
       </button>`;
+    const receipt = this._receiptHtml([a], s);
     // The gift box stands beside the row's button, not in it (no button in a button).
     item.innerHTML = `
-      ${isGift(a) ? `<div class="gline">${this._giftBoxHtml(a)}${toggle}</div>` : toggle}
+      ${isGift(a) || receipt ? `<div class="gline">${isGift(a) ? this._giftBoxHtml(a) : ""}${toggle}${receipt}</div>` : toggle}
       <div class="sub">${sub}${outgoingBadge(a)}${customsBadge(a)}</div>${this._giftInfoHtml(a)}${bar}${stale}
       ${open ? `<div class="detail">${events || "Noch keine Ereignisse"}</div>${customsDetail(a)}${numbersHtml(a, ...this._refHtml(a, s))}${note}${this._ownerHtml(a)}${this._codeHtml(a)}${this._track17Html(a, s, t17)}${this._actionsHtml(a, s)}` : ""}`;
     item.querySelector(".row-toggle").addEventListener("click", () => {
@@ -2194,6 +2229,7 @@ class ParcelTrackerCard extends HTMLElement {
       }
       this._renderList();
     });
+    if (receipt) this._wireReceipt(item, [a]);
     this._wireActions(item, a);
     return item;
   }
@@ -2239,12 +2275,16 @@ class ParcelTrackerCard extends HTMLElement {
     } else {
       this._receiving.delete(key);
     }
+    const receipt = this._receiptHtml(members, s);
     item.innerHTML = `
+      ${receipt ? '<div class="gline">' : ""}
       <button type="button" class="row-toggle" aria-expanded="${open ? "true" : "false"}" data-number="${esc(key)}" data-a="toggle">
         <span class="top"><span class="name">${this._icon(a.carrier)}<span>${esc(name)}</span></span>${right}<span class="chev" aria-hidden="true"></span></span>
       </button>
+      ${receipt ? receipt + "</div>" : ""}
       <div class="sub">${subText(stateLabel(lead), a, s)}${outgoingBadge(a)}${customsBadge(a)}</div>${bar}${stale}
       ${detail}`;
+    if (receipt) this._wireReceipt(item, members);
     this._wireBox(item, row, open);
     return item;
   }

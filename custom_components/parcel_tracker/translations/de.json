@@ -263,6 +263,7 @@
     "empty": {"message": "Gib eine Sendungsnummer ein."},
     "unknown_carrier": {"message": "Unbekannter Carrier."},
     "not_tracked": {"message": "Dieses Paket ist nicht in der Liste."},
+    "receipt_unavailable": {"message": "Nur zugestellte, eingehende Pakete können bestätigt werden."},
     "already_delivered": {"message": "Dieses Paket ist schon zugestellt."},
     "cancelled": {"message": "Diese Bestellung ist storniert, es kommt nichts mehr."},
     "not_an_order": {"message": "Eine Sendungsnummer lässt sich nur bei einer Bestellung (Amazon, eBay, AliExpress, Eventim) eintragen."},
@@ -375,6 +376,18 @@
       "fields": {
         "number": {"name": "Sendungsnummer", "description": "Umzubenennendes Paket."},
         "name": {"name": "Name", "description": "Neue Bezeichnung, leer zum Entfernen."}
+      }
+    },
+    "confirm_parcel": {
+      "name": "Empfang bestätigen",
+      "description": "Nur zugestellte, eingehende Pakete können bestätigt werden.",
+      "fields": {
+        "number": {
+          "name": "Sendungsnummer"
+        },
+        "confirmed": {
+          "name": "Erhalten"
+        }
       }
     },
     "mark_delivered": {

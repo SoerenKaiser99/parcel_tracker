@@ -159,7 +159,9 @@ def test_fetch_unseen_peeks_and_logs_out():
     assert (fake.host, fake.port, fake.timeout) == ("imap.mailbox.org", 993, 30)
     assert ("login", "pakete@example.org") in fake.calls
     assert ("select", "INBOX") in fake.calls
-    assert ("uid", "SEARCH", None, "UNSEEN") in fake.calls
+    assert (
+        "uid", "SEARCH", None, "UNSEEN", "NOT", "FROM", '"ankuendigung@brief.deutschepost.de"'
+    ) in fake.calls
     assert ("uid", "FETCH", "7", "(BODY.PEEK[])") in fake.calls
     assert fake.calls[-1] == ("logout",)
 
@@ -454,7 +456,9 @@ def test_custom_folder_is_selected_for_reading_and_filing(folder, wire):
         assert [c for c in fake.calls if c[0] == "select"] == [("select", wire)]
     calls = FakeImap.instances[1].calls
     # Everything else as for INBOX: unseen only, peeked, filed top-level.
-    assert ("uid", "SEARCH", None, "UNSEEN") in calls
+    assert (
+        "uid", "SEARCH", None, "UNSEEN", "NOT", "FROM", '"ankuendigung@brief.deutschepost.de"'
+    ) in calls
     assert ("uid", "FETCH", "7", "(BODY.PEEK[])") in calls
     calls = FakeImap.instances[2].calls
     assert ("uid", "STORE", "7", "+FLAGS", "(\\Seen)") in calls

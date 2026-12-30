@@ -1,5 +1,7 @@
 # E-Mail-Import
 
+**Briefankündigungen von GMX und WEB.DE** bleiben im Postfach. Der Import überspringt Mails von `ankuendigung@brief.deutschepost.de` bereits bei der Suche. Für die Anzeige in Home Assistant gibt es die [Briefankündigung von fumagallis4ever](https://github.com/fumagallis4ever/briefankuendigung). Lass diese Mails im Posteingang, damit die Integration sie findet.
+
 Mit dem E-Mail-Import tauchen Pakete von selbst auf. Die Integration liest die Versandmails aus einem Postfach und legt die Pakete an: Bestellt, Versendet, In Zustellung, Zugestellt – samt Liefertag und Zeitfenster.
 
 Für Amazon ist das der einzige Weg: Amazon liefert viele Pakete selbst aus und bietet dafür keine öffentliche Sendungsverfolgung.
