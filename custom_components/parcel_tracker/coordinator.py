@@ -111,6 +111,7 @@ from .detect import candidates, normalize
 from .mail import OTHER_DOMAIN, forwarded_original, known_sender_domain, parse_mail
 from .mail.apply import (
     Change,
+    along_by_items,
     apply_update,
     cancelled_part,
     close_unconfirmed,
@@ -1193,9 +1194,12 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             # status to the same targets. If not (it was new, so its first status is no
             # news; it is another person's), the order that came along tells it.
             told: set[tuple[tuple[str, ...], ParcelStatus]] = set()
+            # Orders the box's mail shows only by their items come along as well (issue
+            # #55), found before the mail changes anything.
+            updates = along_by_items(self.store.parcels, result.updates)
             # Only a detected owner is stored; an unclear mail leaves the owner open and
             # the default person applies while it is open (``effective_owner``).
-            for update in result.updates:
+            for update in updates:
                 if self._removed_lately(update):
                     continue
                 typed = {

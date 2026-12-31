@@ -894,6 +894,128 @@ def _by_items(siblings: list[Parcel], update: MailUpdate) -> Parcel | None:
     return next((entries[0] for entries in found if len(entries) == 1), None)
 
 
+# The statuses a box's mail takes an order along with (``along_by_items``).
+_BOX_ALONG = frozenset({ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.DELIVERED})
+
+
+def _counted(items) -> Counter[str] | None:
+    """How many of each article, by article number; None if one has none."""
+    if any(item.article_id is None for item in items):
+        return None
+    counted: Counter[str] = Counter()
+    for item in items:
+        counted[item.article_id] += item.quantity
+    return counted
+
+
+def _known_box(own: list[Parcel], text: MailUpdate, box: Counter[str]) -> bool:
+    """Is the box a mail is about known as one of the entries ``own`` of its order?
+
+    By Amazon's id of it. If the mail or the entry has none, by the entry's items: all of
+    them lie in the box. An id no entry has is a further box whose own mails were not read:
+    all in it may be the order's.
+    """
+    for p in own:
+        if text.shipment_id and p.shipment_ids:
+            if text.shipment_id in p.shipment_ids:
+                return True
+        elif (held := _counted(p.items)) and not held - box:
+            return True
+    return False
+
+
+def along_by_items(parcels: dict[str, Parcel], updates: list[MailUpdate]) -> list[MailUpdate]:
+    """A mail's updates, with the orders that came along in its box only by their items.
+
+    Amazon packs the boxes of several orders into one. The mail about that box names one
+    order in the text, maybe another one in the tracking link (``parse_amazon``: those
+    come along already), and lists the items of all of them. An order the mail shows only
+    by its items (issue #55) gets the same news, as one that came along
+    (``MailUpdate.along``: one box, one push), if
+
+    - the mail is about one order's box, "In Zustellung" or "Zugestellt", and every item
+      it lists has an article number;
+    - that order is known with its articles (what it holds is the box's own, not another
+      order's), and the box as one of its boxes (``_known_box``);
+    - the other order was shipped and is not as far yet, has one open entry, and holds
+      articles stored from a mail not sent after this one; all of them, with their
+      quantities, lie in what is left of the box.
+
+    Its own box id does not matter: Amazon gives each order's box one, also when they are
+    put into one. In doubt nothing: if what is left of the box cannot hold all the orders
+    that fit (two orders of the same article, one in the box), none comes along. The order
+    of the text then keeps only its own items (``_less``), so its next mail about the box
+    finds the others again. Read before the mail is applied (the coordinator's
+    ``_handle_mail``); without such an order the updates are returned as they are.
+    """
+    named = [u for u in updates if not u.along]
+    if len(named) != 1:
+        return updates
+    text = named[0]
+    if text.carrier != "amazon" or text.status not in _BOX_ALONG or not text.items:
+        return updates
+    box = _counted(text.items)
+    if box is None:
+        return updates
+    orders = {order_of(u.number) for u in updates}
+    own = [
+        p
+        for p in _order_parcels(parcels, "amazon", text.number)
+        if not cancelled_part(p) and p.items
+    ]
+    if not _known_box(own, text, box):
+        return updates
+    for order in orders:
+        for p in _order_parcels(parcels, "amazon", order):
+            held = _counted(p.items)
+            if held is None:
+                return updates
+            box -= held
+    entries: dict[str, list[Parcel]] = {}
+    for p in parcels.values():
+        if p.carrier == "amazon" and order_of(p.number) not in orders and not cancelled_part(p):
+            if p.status not in CLOSED_STATUSES:
+                entries.setdefault(order_of(p.number), []).append(p)
+    found: list[tuple[str, Counter[str], list[OrderItem]]] = []
+    for order, open_ in entries.items():
+        if len(open_) != 1:
+            continue
+        [p] = open_
+        need = _counted(p.items) if p.items else None
+        if (
+            not need
+            or _only_ordered(p)
+            or not _step(ParcelStatus.IN_TRANSIT) <= _step(p.status) < _step(text.status)
+            or (p.items_at is not None and text.sent_at < p.items_at)
+            or need - box
+        ):
+            continue
+        found.append((order, need, p.items))
+    taken: Counter[str] = Counter()
+    for _order, need, _items in found:
+        taken += need
+    if not found or taken - box:
+        return updates
+    # The order of the text keeps only its own items: those of the orders that came along
+    # are theirs (else its next mail about the box would count them as its own).
+    rest = _less(list(text.items), [item for *_, items in found for item in items])
+    return [
+        *(replace(u, items=tuple(rest)) if u is text and rest else u for u in updates),
+        *(
+            replace(
+                text,
+                number=order,
+                title=None,
+                shipment_id=None,  # (its own box's id is another one: no new entry by it)
+                seller=None,
+                along=True,
+                items=(),  # (the items listed are the box's, not this order's own)
+            )
+            for order, _need, _items in found
+        ),
+    ]
+
+
 def _gift_for(*parcels: Parcel) -> list[str]:
     """The persons the gifts among these entries are for, each once (a box of a gift order
     is hidden from them as well)."""

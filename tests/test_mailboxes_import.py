@@ -25,14 +25,16 @@ from custom_components.parcel_tracker.const import (
     FOLDER_PROCESSED,
     PRIMARY_MAILBOX,
 )
-from custom_components.parcel_tracker.coordinator import ParcelCoordinator
+from custom_components.parcel_tracker.coordinator import ParcelCoordinator, _ParsedMail
 from custom_components.parcel_tracker.mail.apply import _fold, parcels_named
-from custom_components.parcel_tracker.mail.base import MailUpdate
+from custom_components.parcel_tracker.mail.base import MailResult, MailUpdate
 from custom_components.parcel_tracker.mail.imap import ImapAuthError, ImapUnavailable
-from custom_components.parcel_tracker.models import Parcel
+from custom_components.parcel_tracker.models import Parcel, ParcelStatus
 from custom_components.parcel_tracker.store import ParcelStore
 
 from .test_coordinator_mail import FakeMailbox, dated_mail
+from .test_mail_amazon_box_items import CABLE, ID_A, ID_B, ID_C, LAMP, SOAP, A, B, C, _shipped
+from .test_mail_amazon_box_items import _box as _box_mail
 
 ANNA = "person.anna"
 BEN = "person.ben"
@@ -437,3 +439,31 @@ def test_the_mailboxes_are_stored_with_the_parcel():
     for odd in (5, "anna", None):
         assert Parcel.from_dict({**old, "mailboxes": odd}).mailboxes == []
     assert Parcel.from_dict({**old, "mailboxes": ["a", 5, "a"]}).mailboxes == ["a"]
+
+
+async def test_an_order_in_the_box_of_another_gets_the_mailbox_too(hass):
+    """Issue #55: the mail in Anna's mailbox shows the second order only by its items. It
+    is hers as well, before it is told; an order that is not in the box is not."""
+    options = {**OPTIONS, CONF_DEFAULT_OWNER: CARLA}
+    coord = await _coordinator(hass, FakeMailbox(), {"anna": FakeMailbox()}, options)
+    now = dt_util.utcnow()
+    seen = {}
+    changed = coord._mail_changed
+
+    def note(change):
+        seen[change.parcel.number] = coord.effective_owner(change.parcel)
+        changed(change)
+
+    def handle(name, update, mailbox):
+        mail = _ParsedMail(message_id=f"<{name}@example.org>", result=MailResult([update]))
+        coord._handle_mail(mail, now, mailbox)
+
+    handle("a", _shipped(A, ID_A, LAMP), PRIMARY_MAILBOX)
+    handle("b", _shipped(B, ID_B, CABLE), PRIMARY_MAILBOX)
+    handle("c", _shipped(C, ID_C, SOAP), PRIMARY_MAILBOX)
+    with patch.object(coord, "_mail_changed", side_effect=note):
+        handle("box", _box_mail(ParcelStatus.DELIVERED, LAMP, CABLE), "anna")
+    assert seen == {A: ANNA, B: ANNA}
+    assert coord.store.get(B).mailboxes == [PRIMARY_MAILBOX, "anna"]
+    assert coord.store.get(C).mailboxes == [PRIMARY_MAILBOX]
+    assert coord.store.get(C).status is ParcelStatus.IN_TRANSIT
