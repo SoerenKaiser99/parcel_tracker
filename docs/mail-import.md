@@ -59,7 +59,7 @@ Bei einem Mailanbieter im Internet musst du hier nichts ändern: Port 993 und �
 
 ### Eigener Ordner
 
-Gelesen wird genau ein Ordner des Postfachs, von Haus aus der Posteingang (`INBOX`). Mit dem Feld **Ordner** liest der Import stattdessen einen anderen.
+Gelesen wird je Postfach genau ein Ordner, von Haus aus der Posteingang (`INBOX`). Mit dem Feld **Ordner** liest der Import stattdessen einen anderen.
 
 - Schreib den Ordner so, wie der Mailserver ihn führt: `Pakete`, `Bestellungen & Pakete`, einen Unterordner als `Pakete/DHL`, bei manchen Anbietern als `INBOX.Pakete`. Steht der Ordner im Mailprogramm unter dem Posteingang, heißt er auf manchen Servern `INBOX.Pakete` oder `INBOX/Pakete`. Umlaute und Leerzeichen sind erlaubt.
 - Alle anderen Ordner fasst der Import nicht an.
@@ -68,6 +68,27 @@ Gelesen wird genau ein Ordner des Postfachs, von Haus aus der Posteingang (`INBO
 
 !!! warning "Ordner im Hauptpostfach"
     Es geht auch mit einem Ordner deines Hauptpostfachs, in den eine Filterregel die Paketmails verschiebt. Dann kennt Home Assistant aber das Passwort des ganzen Postfachs. Sicherer bleibt das eigene Paket-Postfach.
+
+### Mehrere Postfächer
+
+Bekommt jede Person im Haushalt ihre Paketmails in einem eigenen Postfach, liest die Integration alle davon. Alle Pakete stehen zusammen in einer Liste.
+
+1. **Einstellungen → Geräte & Dienste → Paket Tracker → Konfigurieren** öffnen und **Postfächer** wählen.
+2. **Neues Postfach** wählen (oder ein eingetragenes, um es zu ändern oder zu entfernen) und absenden.
+3. Server, Benutzername, Passwort und Ordner eintragen, wie oben beschrieben. Die Anmeldung wird vor dem Speichern geprüft.
+4. Bei **Unklare Pakete aus diesem Postfach gehören** wählst du auf Wunsch die Person, der das Postfach gehört. Zur Auswahl stehen die unter **Personen** eingerichteten, siehe [Pakete Personen zuordnen](#pakete-personen-zuordnen). Fehlt die eingetragene Person gerade in Home Assistant, bleibt sie gespeichert, bis du eine andere Auswahl triffst.
+
+Das Postfach, das du unter **Einstellungen** eingetragen hast, steht als erstes in derselben Liste. Hast du nur eins, musst du nichts umstellen: Es läuft nach dem Update unverändert weiter.
+
+- Das Intervall, das Verschieben und das Löschen erkannter Mails stellst du unter **Einstellungen** ein. Sie gelten für alle Postfächer.
+- Die Postfächer werden nacheinander gelesen. Klappt eins nicht, laufen die anderen normal weiter.
+- Liegt dieselbe Mail in zwei Postfächern, zählt sie einmal. Ist nur bei einem davon eine Person eingetragen, gehört das Paket ihr. Die erste Meldung zu einem neuen Paket kann trotzdem noch an die Person bei **Unklare Pakete gehören** gehen, wenn das Postfach ohne Person zuerst gelesen wird.
+- Aus einem Postfach lassen sich auch zwei Ordner lesen: Trag es ein zweites Mal mit dem anderen Ordner ein. Denselben Ordner zweimal nimmt das Formular nicht an.
+- Entfernst du ein Postfach, löscht die Integration Anmeldung und Passwort. Mails und Pakete bleiben.
+- Gehst du auf eine Version vor den mehreren Postfächern zurück, liest sie nur das erste Postfach. Speicherst du dort die Einstellungen, gehen die weiteren Postfächer verloren und müssen nach dem nächsten Update neu eingetragen werden.
+
+!!! warning "Auch hier: nur Postfächer für Paketmails"
+    Für jedes Postfach liegt ein Passwort in Home Assistant, das Vollzugriff darauf gibt. Trag nur Postfächer ein, die ausschließlich Paketmails bekommen. Willst du keine weiteren Passwörter eintragen, leitet jede Person ihre Paketmails an ein gemeinsames Paket-Postfach weiter, siehe [Filterregel anlegen](#filterregel-anlegen).
 
 ### App-Passwörter
 
@@ -83,17 +104,17 @@ Lehnt der Mailserver die Anmeldung ab? Viele Anbieter verlangen für IMAP nicht 
 - Im eingestellten Intervall (1–1440 Minuten, Standard 5) schaut der Import nach ungelesenen Mails im eingestellten Ordner (Standard: Posteingang).
 - Der Dienst `parcel_tracker.refresh` (auf der Karte „Aktualisieren“) fragt zusätzlich das Postfach sofort ab.
 - Ist das Postfach nicht erreichbar, versucht der Import es unabhängig vom eingestellten Intervall nach 5, 10, 20, 40 und höchstens 60 Minuten erneut, auch bei einem Intervall von mehr als 60 Minuten.
-- Lehnt der Server die Anmeldung ab, erscheint unter **Einstellungen → Reparaturen** ein Hinweis.
+- Lehnt der Server die Anmeldung ab, erscheint unter **Einstellungen → Reparaturen** ein Hinweis. Bei [mehreren Postfächern](#mehrere-postfacher) hat jedes seine eigene Wartezeit und seinen eigenen Hinweis.
 - Wird das Zertifikat des Servers später nicht mehr akzeptiert (abgelaufen, ausgetauscht), pausiert der Import genauso und schreibt einmal eine Warnung ins Protokoll von Home Assistant.
 - Gibt es den eingestellten Ordner später nicht mehr (umbenannt oder gelöscht), pausiert der Import genauso und schreibt einmal eine Warnung ins Protokoll von Home Assistant, ohne den Namen des Ordners. Trag dann unter **Konfigurieren** den richtigen Ordner ein.
 
 ## Pakete Personen zuordnen
 
-Mehrere Personen im Haushalt, ein Paket-Postfach: Die Integration kann ein Paket der Person zuordnen, für die es bestellt wurde. Das ist optional. Ohne eingerichtete Personen bleibt alles wie bisher.
+Mehrere Personen im Haushalt, ein oder mehrere Paket-Postfächer: Die Integration kann ein Paket der Person zuordnen, für die es bestellt wurde. Das ist optional. Ohne eingerichtete Personen bleibt alles wie bisher.
 
 ### Einrichten
 
-1. **Einstellungen → Geräte & Dienste → Paket Tracker → Konfigurieren** öffnen und **Personen** wählen. (Der Eintrag **Einstellungen** führt zu allen anderen Optionen.)
+1. **Einstellungen → Geräte & Dienste → Paket Tracker → Konfigurieren** öffnen und **Personen** wählen. (**Postfächer** führt zu [mehreren Postfächern](#mehrere-postfacher), **Einstellungen** zu allen anderen Optionen.)
 2. Unter **Person** eine neue Person aus Home Assistant wählen. Eine schon eingerichtete Person wählst du unter **Eingerichtete Person**, auch um sie zu ändern oder zu entfernen. Mit **Absenden** folgt ein Formular für diese Person:
     - **Adressen (eine pro Zeile):** die Adressen, an denen die Person ihre Pakete erkennt, siehe unten.
     - **Benachrichtigungen an:** wohin die Meldungen zu ihren Paketen gehen, siehe [Benachrichtigungen](benachrichtigungen.md#an-wen-geht-die-meldung). Das Handy, das in Home Assistant als Geräte-Tracker der Person eingetragen ist, wird vorgeschlagen, wenn es ein Ziel dafür gibt.
@@ -105,10 +126,10 @@ Mehrere Personen im Haushalt, ein Paket-Postfach: Die Integration kann ein Paket
 Sie liest die Kopfzeilen der Mail: `Delivered-To`, `X-Original-To`, `To`, `Cc`, `X-Forwarded-To`, `X-Forwarded-For`, `Resent-From` und `Resent-To`. Steht dort mehrmals dieselbe Kopfzeile, zählt jede. Bei einer von Hand weitergeleiteten Mail zählt zusätzlich die Adresse, von der die Weiterleitung kommt. Das gilt bei einem Betreff mit „WG:“, „Fwd:“ oder „FW:“ (nicht „AW:“ oder „Re:“) oder bei einer weitergeleiteten Original-Mail, und nur, wenn der Absender kein bekannter Shop oder Paketdienst ist.
 
 - Steht genau die Adresse **einer** Person darin, gehört das Paket ihr.
-- Steht keine, stehen die Adressen mehrerer Personen darin oder steht eine gemeinsame Adresse darin, ist das Paket **unklar**. Es gehört dann der Person bei **Unklare Pakete gehören**, standardmäßig allen.
+- Steht keine, stehen die Adressen mehrerer Personen darin oder steht eine gemeinsame Adresse darin, ist das Paket **unklar**. Es gehört dann der Person, die beim [Postfach](#mehrere-postfacher) der Mail eingetragen ist, sonst der bei **Unklare Pakete gehören**, standardmäßig allen. Haben mehrere Postfächer das Paket gemeldet, zählt das erste mit einer Person.
 - Adressen werden ohne Beachtung der Groß- und Kleinschreibung verglichen, sonst aber genau: `pakete+anna@example.org` ist nicht `pakete@example.org`.
 
-Gespeichert wird nur ein erkannter oder von Hand gesetzter Besitzer. Die Person bei **Unklare Pakete gehören** gilt erst beim Lesen. Änderst du die Option, ändert sich das auch für offene Pakete, und eine spätere eindeutige Mail kann dem Paket weiter seinen echten Besitzer geben. Einen von Hand gesetzten Besitzer (auch „allen“) überschreibt keine Mail. Weitere Pakete derselben Bestellung übernehmen den Besitzer samt dieser Markierung. Entfernst du eine Person hier (oder benennst ihre Entität um), gelten ihre Pakete als unklar und gehören der Person bei **Unklare Pakete gehören**. Gespeichert bleibt der alte Besitzer trotzdem: Richtest du die Person wieder ein, gehören ihr die Pakete wieder. Eine spätere Mail ändert solche Pakete nicht; ordne sie bei Bedarf von Hand neu zu. Zu einer Mail werden die Adressen nur verglichen, nie gespeichert oder ins Log geschrieben.
+Gespeichert wird nur ein erkannter oder von Hand gesetzter Besitzer. Die Person des Postfachs und die bei **Unklare Pakete gehören** gelten erst beim Lesen. Änderst du sie, ändert sich das auch für offene Pakete, und eine spätere eindeutige Mail kann dem Paket weiter seinen echten Besitzer geben. Einen von Hand gesetzten Besitzer (auch „allen“) überschreibt keine Mail. Weitere Pakete derselben Bestellung übernehmen den Besitzer samt dieser Markierung. Entfernst du eine Person hier (oder benennst ihre Entität um), gelten ihre Pakete als unklar und gehören der Person bei **Unklare Pakete gehören**. Gespeichert bleibt der alte Besitzer trotzdem: Richtest du die Person wieder ein, gehören ihr die Pakete wieder. Eine spätere Mail ändert solche Pakete nicht; ordne sie bei Bedarf von Hand neu zu. Zu einer Mail werden die Adressen nur verglichen, nie gespeichert oder ins Log geschrieben.
 
 Von Hand ändern geht auf der [Karte](karte.md#gehort-pro-paket-und-filter) oder mit dem Dienst [`parcel_tracker.set_owner`](sensoren.md#parcel_trackerset_owner).
 

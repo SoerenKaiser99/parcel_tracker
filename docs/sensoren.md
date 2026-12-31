@@ -50,7 +50,7 @@ Verschwindet ein Paket aus der Liste (gelöscht oder nach der eingestellten Zahl
 | `gift` | `true`, wenn das Paket ein Geschenk ist (siehe [Geschenkmodus](datenschutz.md#geschenkmodus)), sonst `false` |
 | `outgoing` | `true`, wenn du das Paket verschickt hast (Einlieferungsbeleg oder von Hand, siehe [Versendete Pakete](mail-import.md#versendete-pakete-einlieferungsbelege)), sonst `false`. Ein versendetes Paket ist nie ein Geschenk. Bei ihm sind `pickup_point`, `pickup_until`, `customs_amount` und `customs_currency` leer, `customs_cash` und `has_delivery_code` sind `false` |
 | `owner` | die Person, der das Paket gehört, als Entität (z. B. `person.anna`); leer, wenn es allen gehört. Das ist der geltende Besitzer, bei einem Paket ohne eigenen Besitzer also die Person aus **Unklare Pakete gehören**. Ein Besitzer, der nicht mehr unter Personen eingerichtet ist (entfernt oder umbenannt), zählt wie kein eigener Besitzer |
-| `owner_detected` | `true`, wenn eine eingerichtete Person aus einer Mail erkannt oder von Hand gesetzt wurde. `false`, wenn der Besitzer aus der Standard-Person kommt oder von Hand „allen“ gesetzt wurde |
+| `owner_detected` | `true`, wenn eine eingerichtete Person aus einer Mail erkannt oder von Hand gesetzt wurde. `false`, wenn der Besitzer aus der Standard-Person (allgemein oder vom Postfach) kommt oder von Hand „allen“ gesetzt wurde |
 | `eta_date` | erwarteter Liefertag (bei einer Lieferspanne ihr erster Tag) |
 | `eta_latest` | letzter Tag einer Lieferspanne |
 | `eta_from`, `eta_to` | Beginn und Ende des Zeitfensters |
@@ -423,6 +423,7 @@ Die Diagnose lädst du unter **Einstellungen → Geräte & Dienste → Paket Tra
 - die Einstellungen ohne Geheimnisse,
 - je Paket Carrier, Modus, Status (auch, ob eine Bestellung ohne Zustellmail abgeschlossen wurde), Fehler und Zähler,
 - den Zustand des Mail-Imports: Zeitpunkt des letzten Laufs, Wartezeit nach Fehlern, Zähler für erkannte und nicht erkannte Mails, das Kürzel des letzten Fehlers (`last_error`, z. B. `unavailable`) und dazu die Art des Fehlers (`last_error_kind`, z. B. `TimeoutError` oder `login failed`, dieselbe wie in der Warnung im Protokoll) – nie die Meldung des Servers, den Server oder den Benutzer,
+- bei [mehreren Postfächern](mail-import.md#mehrere-postfacher) denselben Zustand für jedes weitere (Abschnitt `further_mailboxes`, `position` ist der Platz in der Liste) und ob eine Person dafür eingetragen ist (`default_owner`) – nie Adresse, Server oder Person,
 - ob ein eigener Ordner statt des Posteingangs gelesen wird – nie seinen Namen,
 - ob ein anderer Port als 993 eingestellt ist – nie den Port selbst – und die gewählte Verbindung zum Mailserver,
 - wie der Mail-Import Mails ablegt (Abschnitt `filing`): ob der Server MOVE und UIDPLUS kann, ob er NAMESPACE meldet, sein Präfix für eigene Ordner und das Trennzeichen (nur in den üblichen Schreibweisen wie `INBOX.` oder `INBOX/`, jede andere als `other`), ob die beiden Ablage-Ordner gefunden oder angelegt wurden und wo (oberste Ebene oder unter dem Posteingang), ob das Ablegen gerade scheitert und in welchem der beiden Ordner, welcher Fehler zuletzt auftrat (z. B. `folder_unavailable`, `move_refused`) – nie Ordnernamen oder Inhalte,

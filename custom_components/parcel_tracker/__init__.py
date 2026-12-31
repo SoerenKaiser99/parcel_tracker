@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 import voluptuous as vol
@@ -32,11 +33,8 @@ from .const import (
     CARRIER_AUTO,
     CARRIER_OTHER,
     CONF_DHL_API_KEY,
-    CONF_IMAP_FOLDER,
     CONF_IMAP_HOST,
     CONF_IMAP_PASSWORD,
-    CONF_IMAP_PORT,
-    CONF_IMAP_SECURITY,
     CONF_IMAP_USER,
     CONF_NOTIFY_EVENTS,
     CONF_NOTIFY_TARGETS,
@@ -49,15 +47,17 @@ from .const import (
     IMAP_SECURITY_SSL,
     LEGACY_IMAP_HOST,
     LEGACY_NOTIFY_EVENTS,
+    PRIMARY_MAILBOX,
     SELECTABLE_CARRIERS,
     entry_country,
 )
-from .coordinator import ParcelCoordinator
+from .coordinator import ParcelCoordinator, login_issue_id
 from .detect import UnsupportedNumber
 from .device import async_register_device
 from .http import ImportMailView
 from .lovelace_resource import async_ensure_resource
-from .mail.imap import MailboxClient, clean_security, looks_local
+from .mail.imap import MailboxClient, looks_local
+from .mail.mailboxes import MailboxConfig, mailbox_configs, mailbox_entries
 from .models import person_configs
 from .store import DuplicateParcel, ParcelStore
 from .websocket import async_register_websocket
@@ -101,41 +101,45 @@ def _dhl_key(entry: ConfigEntry) -> str | None:
     return entry.data.get(CONF_DHL_API_KEY)
 
 
-def _mailbox(entry: ConfigEntry) -> MailboxClient | None:
-    """IMAP client when a user (options) and a password (data) are configured."""
-    user = entry.options.get(CONF_IMAP_USER)
-    password = entry.data.get(CONF_IMAP_PASSWORD)
-    host = entry.options.get(CONF_IMAP_HOST)
-    # No host, no import: the credentials are never sent to a server nobody chose.
-    if not user or not password or not host:
-        return None
+def _client(config: MailboxConfig) -> MailboxClient:
+    """IMAP client for one configured mailbox (see ``mail.mailboxes``)."""
     # Nothing stored (every entry from before v0.3.32): TLS with a checked certificate
     # on port 993, as always. The TLS context comes from Home Assistant, ready-made.
-    security = clean_security(entry.options.get(CONF_IMAP_SECURITY))
     return MailboxClient(
-        host,
-        user,
-        password,
-        ssl_context=mailbox_context(security),
+        config.host,
+        config.user,
+        config.password,
+        ssl_context=mailbox_context(config.security),
         # No folder stored (every entry from before v0.3.29): INBOX, as always.
-        folder=entry.options.get(CONF_IMAP_FOLDER),
-        port=entry.options.get(CONF_IMAP_PORT),
-        security=security,
+        folder=config.folder,
+        port=config.port,
+        security=config.security,
     )
 
 
-def _insecure_mail_hint(hass: HomeAssistant, mailbox: MailboxClient | None) -> None:
-    """A hint in the repairs while the mailbox is read without verified encryption from
+def _mailboxes(entry: ConfigEntry) -> dict[str, MailboxClient]:
+    """One IMAP client per complete mailbox by its key, the first one first (#106)."""
+    return {
+        config.key: _client(config) for config in mailbox_configs(entry.options, entry.data)
+    }
+
+
+def _mailbox(entry: ConfigEntry) -> MailboxClient | None:
+    """IMAP client of the first mailbox when user, password and host are configured."""
+    return _mailboxes(entry).get(PRIMARY_MAILBOX)
+
+
+def _insecure_mail_hint(hass: HomeAssistant, mailboxes: Iterable[MailboxClient]) -> None:
+    """A hint in the repairs while a mailbox is read without verified encryption from
     a server that does not look like one in the own network (see ``looks_local``).
 
     The options flow cannot warn after saving, so this stands in for it. It can be
     ignored, and stays ignored over reloads; it goes away on its own once the
     connection is verified again, the host is a local one or the import is off.
     """
-    if (
-        mailbox is not None
-        and mailbox.security != IMAP_SECURITY_SSL
-        and not looks_local(mailbox.host)
+    if any(
+        mailbox.security != IMAP_SECURITY_SSL and not looks_local(mailbox.host)
+        for mailbox in mailboxes
     ):
         ir.async_create_issue(
             hass,
@@ -384,6 +388,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ParcelConfigEntry) -> bo
     _migrate_legacy_imap_host(hass, entry)
     store = ParcelStore(hass)
     await store.async_load()
+    if store.keep_mailboxes(mailbox_entries(entry.options)):
+        await store.async_save()
     carriers = build_carriers(
         async_get_clientsession(hass), _dhl_key(entry), entry_country(entry)
     )
@@ -392,15 +398,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ParcelConfigEntry) -> bo
     else:
         for issue in ("ups_auth", "ups_budget"):
             ir.async_delete_issue(hass, DOMAIN, issue)
-    mailbox = _mailbox(entry)
+    mailboxes = _mailboxes(entry)
+    _insecure_mail_hint(hass, mailboxes.values())
+    mailbox = mailboxes.pop(PRIMARY_MAILBOX, None)
     if mailbox is None:
-        _mail_import_off(hass, entry)
-    _insecure_mail_hint(hass, mailbox)
+        _mail_import_off(hass, entry, further=bool(mailboxes))
+    _drop_old_login_issues(hass, mailboxes)
     track17 = _track17_client(hass, entry)
     if track17 is None:
         for issue in TRACK17_ISSUES:
             ir.async_delete_issue(hass, DOMAIN, issue)
-    coordinator = ParcelCoordinator(hass, entry, store, carriers, mailbox, track17=track17)
+    coordinator = ParcelCoordinator(
+        hass, entry, store, carriers, mailbox, track17=track17, further=mailboxes
+    )
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     async_register_device(hass, entry.entry_id)
@@ -456,10 +466,21 @@ def _migrate_legacy_imap_host(hass: HomeAssistant, entry: ConfigEntry) -> None:
         _LOGGER.info("Mail import is off: the previously implicit IMAP server was dropped")
 
 
-def _mail_import_off(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """No mailbox configured: drop mail repair issues and an orphaned password."""
-    for issue in ("imap_auth", "amazon_unrecognized"):
-        ir.async_delete_issue(hass, DOMAIN, issue)
+def _drop_old_login_issues(hass: HomeAssistant, further: Collection[str]) -> None:
+    """Drop the login repairs of further mailboxes that were removed in the options."""
+    keep = {login_issue_id(key) for key in (PRIMARY_MAILBOX, *further)}
+    issues = [issue_id for domain, issue_id in ir.async_get(hass).issues if domain == DOMAIN]
+    for issue_id in issues:
+        if issue_id.startswith(login_issue_id("")) and issue_id not in keep:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+def _mail_import_off(hass: HomeAssistant, entry: ConfigEntry, further: bool = False) -> None:
+    """No first mailbox configured: drop its repair issue and an orphaned password; the
+    one about unread Amazon mails only if no ``further`` mailbox is read either."""
+    ir.async_delete_issue(hass, DOMAIN, login_issue_id(PRIMARY_MAILBOX))
+    if not further:
+        ir.async_delete_issue(hass, DOMAIN, "amazon_unrecognized")
     if not entry.options.get(CONF_IMAP_USER) and CONF_IMAP_PASSWORD in entry.data:
         data = {k: v for k, v in entry.data.items() if k != CONF_IMAP_PASSWORD}
         hass.config_entries.async_update_entry(entry, data=data)

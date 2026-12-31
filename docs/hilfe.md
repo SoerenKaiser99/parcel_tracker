@@ -68,6 +68,8 @@ Die Optionen findest du unter **Einstellungen → Geräte & Dienste → Paket Tr
     | „Der Mailserver nimmt ohne Verschlüsselung keine Anmeldung an. „Verschlüsselt, Zertifikat nicht prüfen“ wählen (meist Port 993) oder die Klartext-Anmeldung am Server erlauben.“ | siehe [Port und Verbindung](mail-import.md#port-und-verbindung) |
     | „Das Zertifikat des Mailservers wurde nicht akzeptiert. Bei einem eigenen Server im Heimnetz: Verbindung „Verschlüsselt, Zertifikat nicht prüfen“ wählen.“ | siehe [Das Zertifikat des Mailservers wird nicht akzeptiert](#das-zertifikat-des-mailservers-wird-nicht-akzeptiert) |
     | „Gib das Passwort des Postfachs ein.“ | Passwort des Paket-Postfachs eintragen |
+    | „Trag den Benutzernamen des Postfachs ein.“ | Benutzername des Paket-Postfachs eintragen |
+    | „Dieser Ordner des Postfachs wird schon gelesen. …“ | Das Postfach steht mit diesem Ordner schon in der Liste, siehe [Mehrere Postfächer](mail-import.md#mehrere-postfacher) |
     | „Trag den IMAP-Server deines Mailanbieters ein.“ | Servernamen des Paket-Postfachs eintragen, siehe [E-Mail-Import](mail-import.md#einrichten) |
     | „UPS hat Client-ID oder Secret abgelehnt.“ | Zugangsdaten prüfen; steht die UPS-App noch auf „Pending“? |
     | „Gib das UPS-Client-Secret ein.“ | Client-Secret eintragen |
@@ -130,6 +132,8 @@ Kommen seit einer Weile keine Pakete mehr aus Mails und steht im Protokoll von H
 ### Im Log steht „The mailbox could not be reached …“
 
 Die Warnung lautet „The mailbox could not be reached N times in a row (…); the mail import keeps retrying“. In der Klammer steht die Art des Fehlers. Sie kommt, wenn das Postfach dreimal hintereinander nicht erreichbar war, und nur einmal je Störung. Der Server oder das Netz ist gerade nicht erreichbar, zum Beispiel bei einer Störung des Mailanbieters. Der Import versucht es von selbst weiter, und nach einem Abruf, der klappt, beginnt die Zählung neu. Du musst nichts tun, solange das nicht dauerhaft so bleibt. Dann prüf Servernamen, Port und Verbindung unter **Konfigurieren**.
+
+Steht am Ende „(mailbox 2)“, geht es um das zweite Postfach der Liste unter **Konfigurieren → Postfächer**, bei „(mailbox 3)“ um das dritte. Ohne Zusatz ist das erste gemeint. Das gilt für alle Warnungen zum Mail-Import.
 
 Du findest die Warnung unter **Einstellungen → System → Protokolle** (ins Suchfeld „parcel“ eingeben, notfalls über ⋮ → **Vollständige Protokolle anzeigen**). Dieselbe Art des Fehlers steht in der [Diagnose](sensoren.md#diagnose) unter `mail_import` → `last_error_kind`, solange die Störung anhält.
 

@@ -27,6 +27,24 @@ CONF_DELETE_PROCESSED_DAYS = "delete_processed_days"
 CONF_READ_OTP = "read_otp"
 CONF_PLAIN_NAMES = "plain_names"
 CONF_MAIL_INTERVAL = "mail_interval"
+# Further mailboxes (#106), next to the first one in the fields above: a list of
+# {"key", "host", "user", "folder", "port", "security", "default_owner"} in the
+# options, their passwords as {key: password} in the data. Only stored once there is one.
+CONF_MAILBOXES = "mailboxes"
+CONF_MAILBOX_PASSWORDS = "mailbox_passwords"
+# The key of the first mailbox (the fields above); no further mailbox may use it.
+PRIMARY_MAILBOX = "primary"
+# The default person of the first mailbox: whom a parcel from it belongs to when its
+# mail names nobody. Only stored once chosen; without one "default_owner" applies.
+CONF_IMAP_DEFAULT_OWNER = "imap_default_owner"
+# Only fields of the options form "Postfächer", never stored: the mailbox picked (its key
+# or "new"), its default person ("default": as for unclear parcels in general) and the
+# tick box that removes it.
+CONF_MAILBOX = "mailbox"
+CONF_MAILBOX_OWNER = "mailbox_owner"
+CONF_REMOVE_MAILBOX = "remove"
+NEW_MAILBOX = "new"
+GENERAL_OWNER = "default"
 CONF_UPS_SECTION = "ups"
 CONF_GIFT_SECTION = "gift"
 CONF_GIFT_VIEWERS = "gift_viewers"

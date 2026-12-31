@@ -843,6 +843,7 @@ def _split(
         gift_for=list(ordered.gift_for),
         owner=ordered.owner,
         owner_manual=ordered.owner_manual,
+        mailboxes=list(ordered.mailboxes),
     )
     parcels[number] = entry
     if ordered.tracking_ref is not None:
@@ -1059,6 +1060,7 @@ def _further_parcel(
         # The order's owner with its hand mark ("everybody" set by hand stays so).
         owner=order.owner,
         owner_manual=order.owner_manual,
+        mailboxes=list(order.mailboxes),
     )
     parcels[number] = extra
     status = update.status if _step(update.status) < _step(ParcelStatus.DELIVERED) else None
@@ -1179,10 +1181,16 @@ def _take_over(target: Parcel, update: MailUpdate) -> None:
         target.name = update.title
 
 
+def _mailboxes(*parcels: Parcel) -> list[str]:
+    """The mailboxes that told of these parcels, each once, the first one first."""
+    return list(dict.fromkeys(key for p in parcels for key in p.mailboxes))
+
+
 def _inherit_owner(box: Parcel, siblings: list[Parcel], owner: str | None) -> None:
     """A further box belongs to whom the order belongs: a detected or hand-set owner,
     with its hand mark; "everybody" set by hand on the order keeps the box everybody's
     (and a mail never claims it). The mail's owner only if the order has neither."""
+    box.mailboxes = _mailboxes(*siblings)
     owned = next((p for p in siblings if p.owner), None)
     if owned is not None:
         box.owner, box.owner_manual = owned.owner, owned.owner_manual
@@ -1844,6 +1852,7 @@ def _fold(parcels: dict[str, Parcel], parcel: Parcel, order: Parcel, keep: bool 
     # parcel's; the hand mark goes with the owner.
     if order.owner is None and not order.owner_manual:
         order.owner, order.owner_manual = parcel.owner, parcel.owner_manual
+    order.mailboxes = _mailboxes(order, parcel)
     order.tracking_ref = parcel.number
     order.tracking_carrier = parcel.carrier
     if order.customs_amount is None and parcel.customs_amount is not None:
@@ -2140,6 +2149,7 @@ def _cancelled_entry(
         gift_for=list(entry.gift_for),
         owner=entry.owner,
         owner_manual=entry.owner_manual,
+        mailboxes=list(entry.mailboxes),
     )
 
 
@@ -2396,6 +2406,26 @@ def _apply_tracking(
         target.next_poll_at = None
     forwarded = _forward(target, update, now)
     return Change(target, old, False) if forwarded or named else None
+
+
+def parcels_named(parcels: dict[str, Parcel], update: MailUpdate) -> list[Parcel]:
+    """The entries a mail's number stands for, also if the mail changes nothing any more: a
+    shop's order with all its boxes, or the carrier's parcel (or the order that took it in).
+
+    Only by the number itself, as ``_apply_order`` and ``_apply_tracking`` look it up; a
+    mail that names no order (``_apply_orderless``) stands for none.
+    """
+    if not update.number:
+        return []
+    if update.carrier in SHOP_CARRIERS:
+        return _order_parcels(parcels, update.carrier, update.number)
+    number = update.number.upper()
+    return [
+        p
+        for p in parcels.values()
+        if number in (p.number, p.tracking_ref)
+        or (update.carrier == p.carrier == "gls" and gls_number(p.number) == number)
+    ]
 
 
 def apply_update(
