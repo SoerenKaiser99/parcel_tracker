@@ -71,7 +71,7 @@ _PICKUP = "paket zur abholung bereit"
 _COLLECTED = "abgeholt"
 # What its subject names, without quotes: an item ("Beispiel-Maßband 5..."), or only how many.
 _COLLECTED_SUBJECT = re.compile(r"^\s*abgeholt:\s*(?P<title>\S.*?)\s*$", re.IGNORECASE)
-_ONLY_A_COUNT = re.compile(r"\d+\s+Artikel", re.IGNORECASE)
+_ONLY_A_COUNT = re.compile(r"(\d{1,4})\s+Artikel", re.IGNORECASE)
 # Cancellations. "Ihre Bestellung wurde storniert.": the whole order. "Artikel erfolgreich
 # storniert: …" (the item in the subject) and "Erfolgreiche Stornierung von Artikeln aus
 # Ihrer …-Bestellung" (the item below "Aufgegeben am …"): items of it, maybe not all.
@@ -269,13 +269,19 @@ def subject_title(subj: str) -> str | None:
     return shorten(title)
 
 
-def _collected_title(subj: str) -> str | None:
-    """The item "Abgeholt: <item>" names, None for "Abgeholt: 2 Artikel"."""
+def _collected(subj: str) -> tuple[int, str | None]:
+    """(how many items were collected, the item named) of "Abgeholt: <item>" and "Abgeholt:
+    2 Artikel", which names none; (0, None) for any other subject."""
     match = _COLLECTED_SUBJECT.match(subj)
-    if not match or _ONLY_A_COUNT.fullmatch(raw := match.group("title")):
-        return None
+    if not match:
+        return 0, None
+    raw = match.group("title")
+    if count := _ONLY_A_COUNT.fullmatch(raw):
+        return int(count.group(1)), None
+    more = MORE_ITEMS.search(raw)
     core = raw.rstrip(".…").strip()
-    return shorten(f"{core}…" if core != raw else core) if core else None
+    title = subject_title(subj) or (f"{core}…" if core != raw else core)
+    return 1 + (int(more.group(1)) if more else 0), shorten(title) or None
 
 
 def _with_more(first: str, more: int) -> str:
@@ -811,10 +817,8 @@ def parse_amazon(msg: EmailMessage, read_otp: bool) -> list[MailUpdate]:
         otp = _OTP.search(text) or _OTP.search(html_body_text(msg))
         code = otp.group(1) if otp else None
 
-    collected = _COLLECTED_SUBJECT.match(subj) is not None
-    from_subject = subject_title(subj) if len(orders) == 1 else None
-    if collected and from_subject is None and len(orders) == 1:
-        from_subject = _collected_title(subj)
+    collected, item_collected = _collected(subj)
+    from_subject = (item_collected or subject_title(subj)) if len(orders) == 1 else None
     # An order the mail names as several shipments has several ids, and which link is
     # whose is not told: none of them gets one (the item tells them apart, as without).
     numbers = [match.group(2) for match in orders]

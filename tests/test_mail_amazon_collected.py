@@ -27,7 +27,7 @@ from custom_components.parcel_tracker.coordinator import ParcelCoordinator
 from custom_components.parcel_tracker.mail import parse_mail
 from custom_components.parcel_tracker.mail.apply import apply_update
 from custom_components.parcel_tracker.mail.base import MailUpdate
-from custom_components.parcel_tracker.models import ParcelStatus
+from custom_components.parcel_tracker.models import OrderItem, ParcelStatus
 from custom_components.parcel_tracker.store import ParcelStore
 
 ORDER_ID = "999-9999999-9999999"
@@ -231,16 +231,53 @@ def test_an_item_no_box_names_closes_none():
 
 
 @pytest.mark.parametrize("subject", ["Abgeholt: 2 Artikel", f"Abgeholt: {CUT}"])
-def test_the_last_open_box_is_the_one_collected(subject):
-    parcels = _two_boxes(DONE, WAITS, titles=(SENSOR, SENSOR))
-    apply_update(parcels, _collected(subject=subject), SENT)
-    assert _states(parcels) == (DONE, DONE)
+@pytest.mark.parametrize("state", [WAITS, MOVES])
+def test_the_last_open_box_is_not_taken_for_the_one_collected(subject, state):
+    """The box collected may be the closed one: its carrier told the delivery first."""
+    parcels = _two_boxes(DONE, state, titles=(SENSOR, SENSOR))
+    assert apply_update(parcels, _collected(subject=subject), SENT) is None
+    assert _states(parcels) == (DONE, state)
 
 
-def test_the_last_open_box_must_be_waiting():
-    parcels = _two_boxes(DONE, MOVES)
-    assert apply_update(parcels, _collected(subject="Abgeholt: 2 Artikel"), SENT) is None
-    assert _states(parcels) == (DONE, MOVES)
+# ----- an order that is only ordered: the mail lists no items -----
+def _ordered(title, *items):
+    at = SENT - timedelta(days=8)
+    parcels = {}
+    update = MailUpdate(ORDER, "amazon", ParcelStatus.PRE_TRANSIT, at, title=title, items=items)
+    apply_update(parcels, update, at)
+    return parcels
+
+
+@pytest.mark.parametrize("shipment", [None, "BoxOne1"])
+@pytest.mark.parametrize(
+    ("title", "items"),
+    [
+        (SENSOR, (OrderItem("B0AAAAAAA1", 1, SENSOR), OrderItem("B0AAAAAAA2", 1, LAMP))),
+        (SENSOR, (OrderItem("B0AAAAAAA1", 2, SENSOR),)),
+        (f"{SENSOR} und 2 weitere Artikel", ()),
+    ],
+)
+def test_what_is_still_to_come_is_not_delivered(title, items, shipment):
+    parcels = _ordered(title, *items)
+    assert apply_update(parcels, _collected(shipment=shipment), SENT) is None
+    assert _states(parcels) == (ParcelStatus.PRE_TRANSIT,)
+
+
+@pytest.mark.parametrize("shipment", [None, "BoxOne1"])
+@pytest.mark.parametrize(
+    ("subject", "items"),
+    [
+        (f"Abgeholt: {CUT}", (OrderItem("B0AAAAAAA1", 1, SENSOR),)),
+        (f"Abgeholt: {CUT}", ()),
+        ("Abgeholt: 2 Artikel",
+         (OrderItem("B0AAAAAAA1", 1, SENSOR), OrderItem("B0AAAAAAA2", 1, LAMP))),
+    ],
+)
+def test_an_order_collected_as_a_whole_is_delivered(subject, items, shipment):
+    """Its "Versendet" and pickup mails were never read."""
+    parcels = _ordered(SENSOR, *items)
+    apply_update(parcels, _collected(subject=subject, shipment=shipment), SENT)
+    assert _states(parcels) == (DONE,)
 
 
 def test_a_copy_of_the_mail_does_not_close_the_other_box():

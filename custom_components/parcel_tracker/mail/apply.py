@@ -1160,34 +1160,32 @@ def _by_shipment(siblings: list[Parcel], update: MailUpdate) -> Parcel | None:
     return (open_ or free)[0]
 
 
-def _other_item(parcel: Parcel, key: str | None) -> bool:
-    """Is the entry a box named after another item than the mail?"""
-    return bool(
-        key and parcel.mail_title and not _only_ordered(parcel) and not _names_item(parcel, key)
-    )
+def _collected_elsewhere(parcel: Parcel, update: MailUpdate) -> bool:
+    """Does a mail about a collected box (``MailUpdate.collected``) not fit the one entry it
+    may mean: named after another item, or only ordered with more items than were
+    collected? The mail lists none, so what is still to come would be lost (``_split``)."""
+    key = title_key(update.title) if update.title else None
+    if key and parcel.mail_title and not _names_item(parcel, key):
+        return True
+    if not _only_ordered(parcel):
+        return False
+    more = MORE_ITEMS.search(parcel.mail_title or "")
+    held = sum(i.quantity for i in parcel.items) or 1 + (int(more.group(1)) if more else 0)
+    return held > update.collected
 
 
 def _collected_box(siblings: list[Parcel], update: MailUpdate) -> Parcel | None:
-    """Of the entries of an order, the box the user took out of a pickup point
-    (``MailUpdate.collected``) if Amazon's id does not tell it; None if that is not sure.
+    """The box of an order the user took out of a pickup point, if Amazon's id does not
+    tell it: the only box the subject's item names; None if that is not sure.
 
-    The mail lists no items, and the pickup mail of a box may never have been read, so a
-    box that waits is not sure to be the one. It is the only box the subject's item names;
-    or, of those it names (all of them if it names none: "2 Artikel"), the only one still
-    open, if it waits at a pickup point. But not if a closed one has this mail's line in
-    its history already: then the mail is a copy (``_told_then``).
+    Never the only one still open or waiting: the one collected may be closed already (its
+    carrier told it first), and the pickup mail of another may never have been read.
     """
-    boxes = [p for p in siblings if not _only_ordered(p)]
-    if update.title:
-        key = title_key(update.title)
-        boxes = [p for p in boxes if _names_item(p, key)]
-        if len(boxes) == 1:
-            return boxes[0]
-    open_ = [p for p in boxes if p.status not in CLOSED_STATUSES]
-    if len(open_) != 1 or open_[0].status is not ParcelStatus.AWAITING_PICKUP:
+    if not update.title:
         return None
-    text = SHOP_TEXT[ParcelStatus.DELIVERED]
-    return None if any(_told_then(p, update, text) for p in boxes) else open_[0]
+    key = title_key(update.title)
+    boxes = [p for p in siblings if not _only_ordered(p) and _names_item(p, key)]
+    return boxes[0] if len(boxes) == 1 else None
 
 
 def _take_over(target: Parcel, update: MailUpdate) -> None:
@@ -1280,7 +1278,7 @@ def _apply_order(
     unsure = []
     if update.collected and not any(update.shipment_id in p.shipment_ids for p in siblings):
         unsure = [p for p in siblings if not (update.shipment_id and p.shipment_ids)]
-    if len(unsure) > 1 or any(_other_item(p, key) for p in unsure):
+    if len(unsure) > 1 or any(_collected_elsewhere(p, update) for p in unsure):
         target = _collected_box(unsure, update)
         if target is None:
             return None
