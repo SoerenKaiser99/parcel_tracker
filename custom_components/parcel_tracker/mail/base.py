@@ -75,6 +75,10 @@ class MailUpdate:
     # The mail is news about a box on its way already (Amazon's "Lieferungsaktualisierung",
     # a new day): it never tells a further box of an order (``apply._new_box``).
     updates_box: bool = False
+    # How many items the user took out of a pickup point (Amazon "Abgeholt: …"), 0 for any
+    # other mail. The mail lists no items, so without a sure hint which box of the order it
+    # was, none is closed (``apply._collected_box``, ``apply._collected_elsewhere``).
+    collected: int = 0
     # The mail's own words for the status, shown and written to the history instead of
     # the usual text of the status ("Zustellung versucht").
     status_text: str | None = None

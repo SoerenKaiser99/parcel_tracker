@@ -36,7 +36,8 @@ from .base import (
 
 SHIPPING_SENDER = "versandbestaetigung@amazon.de"
 # "Paket zur Abholung bereit: …": the order waits at a pickup point (a Hermes PaketShop, an
-# Amazon Locker or Counter, another partner shop). See ``parse_amazon_pickup``.
+# Amazon Locker or Counter, another partner shop). See ``parse_amazon_pickup``. "Abgeholt: …"
+# from the same sender: the user took it out of there (#125).
 PICKUP_SENDER = "pickup-point@amazon.de"
 AMAZON_SENDERS = frozenset(
     {
@@ -67,6 +68,10 @@ _DELAY_2026 = "aktualisierung der lieferung"
 _DELAYS = (f"{_DELAY}:", f"{_DELAY_2026}:")
 _DELAYED = re.compile(r"(?<!nicht )\b(?:verspät|verzöger)\w*", re.IGNORECASE)
 _PICKUP = "paket zur abholung bereit"
+_COLLECTED = "abgeholt"
+# What its subject names, without quotes: an item ("Beispiel-Maßband 5..."), or only how many.
+_COLLECTED_SUBJECT = re.compile(r"^\s*abgeholt:\s*(?P<title>\S.*?)\s*$", re.IGNORECASE)
+_ONLY_A_COUNT = re.compile(r"(\d{1,4})\s+Artikel", re.IGNORECASE)
 # Cancellations. "Ihre Bestellung wurde storniert.": the whole order. "Artikel erfolgreich
 # storniert: …" (the item in the subject) and "Erfolgreiche Stornierung von Artikeln aus
 # Ihrer …-Bestellung" (the item below "Aufgegeben am …"): items of it, maybe not all.
@@ -117,6 +122,7 @@ _PREFIXES = {
     "zur auslieferung": ParcelStatus.OUT_FOR_DELIVERY,
     "zustellung heute": ParcelStatus.OUT_FOR_DELIVERY,
     _PICKUP: ParcelStatus.AWAITING_PICKUP,
+    _COLLECTED: ParcelStatus.DELIVERED,
     "geliefert": ParcelStatus.DELIVERED,
     "zugestellt": ParcelStatus.DELIVERED,
 }
@@ -261,6 +267,21 @@ def subject_title(subj: str) -> str | None:
     if more := match.group("more"):
         title += f" und {more} {'weiterer' if more == '1' else 'weitere'} Artikel"
     return shorten(title)
+
+
+def _collected(subj: str) -> tuple[int, str | None]:
+    """(how many items were collected, the item named) of "Abgeholt: <item>" and "Abgeholt:
+    2 Artikel", which names none; (0, None) for any other subject."""
+    match = _COLLECTED_SUBJECT.match(subj)
+    if not match:
+        return 0, None
+    raw = match.group("title")
+    if count := _ONLY_A_COUNT.fullmatch(raw):
+        return int(count.group(1)), None
+    more = MORE_ITEMS.search(raw)
+    core = raw.rstrip(".…").strip()
+    title = subject_title(subj) or (f"{core}…" if core != raw else core)
+    return 1 + (int(more.group(1)) if more else 0), shorten(title) or None
 
 
 def _with_more(first: str, more: int) -> str:
@@ -796,7 +817,8 @@ def parse_amazon(msg: EmailMessage, read_otp: bool) -> list[MailUpdate]:
         otp = _OTP.search(text) or _OTP.search(html_body_text(msg))
         code = otp.group(1) if otp else None
 
-    from_subject = subject_title(subj) if len(orders) == 1 else None
+    collected, item_collected = _collected(subj)
+    from_subject = (item_collected or subject_title(subj)) if len(orders) == 1 else None
     # An order the mail names as several shipments has several ids, and which link is
     # whose is not told: none of them gets one (the item tells them apart, as without).
     numbers = [match.group(2) for match in orders]
@@ -848,6 +870,7 @@ def parse_amazon(msg: EmailMessage, read_otp: bool) -> list[MailUpdate]:
                 delivery_code=code,
                 postponed=attempt or delay,
                 updates_box=news,
+                collected=collected,
                 status_text=ATTEMPT_TEXT if attempt else DELAY_TEXT if delay else None,
                 shipment_id=shipments.get(match.group(2)),
                 seller=sellers[index],
