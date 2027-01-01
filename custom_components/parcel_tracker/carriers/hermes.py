@@ -71,6 +71,9 @@ _STATUS = {
         (
             "RETURN_DELIVERED_TO_SENDER", "RETURN_TO_SENDER", "RETURN", "NOT_DELIVERABLE",
             "UNKNOWN_WHEREABOUTS",
+            # "Leider schaffen wir es heute nicht": a problem, so that the day a mail named
+            # is dropped (the parcel no longer comes today). The next tour follows.
+            "DELIVERY_ABORTED_LACK_OF_TIME",
         ),
         ParcelStatus.EXCEPTION,
     ),

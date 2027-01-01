@@ -117,6 +117,26 @@ def test_unknown_status_is_unknown_and_warned_once(caplog):
     assert caplog.text.count("BRAND_NEW_CODE") == 1
 
 
+def test_an_aborted_tour_is_a_problem_and_not_warned_about(caplog):
+    """Issue #123: "Leider schaffen wir es heute nicht", a new attempt follows."""
+    hermes_module._WARNED.clear()
+    steps = [
+        _event("DELIVERY_ABORTED_LACK_OF_TIME", "2026-12-30T16:05:00Z",
+               "Leider schaffen wir es heute nicht."),
+        _event("DELIVERY_TOUR_STARTED", "2026-12-30T07:12:00Z", "In Zustellung."),
+    ]
+    with caplog.at_level(logging.WARNING):
+        r = parse_hermes([{"barcode": CODE, "parcelProgress": steps}])
+    assert r.status is ParcelStatus.EXCEPTION
+    assert r.status_text == "Leider schaffen wir es heute nicht."
+    assert r.delivered_at is None
+    assert caplog.text == ""
+    # Only the newest step counts: the next tour is a normal one again.
+    steps.insert(0, _event("DELIVERY_TOUR_STARTED", "2026-12-31T07:10:00Z", "In Zustellung."))
+    again = parse_hermes([{"barcode": CODE, "parcelProgress": steps}])
+    assert again.status is ParcelStatus.OUT_FOR_DELIVERY
+
+
 def test_delivered_flag_wins_over_an_unmapped_last_event():
     hermes_module._WARNED.clear()
     data = [{"barcode": CODE,

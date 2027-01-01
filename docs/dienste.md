@@ -140,6 +140,7 @@ GLS-Pakete fragt die Integration über die offene Sendungsverfolgung von gls-gro
 
 - Abgefragt wird die öffentliche Hermes-Sendungsverfolgung, nur mit der Sendungsnummer (`H…` mit 19 Ziffern oder 14 Ziffern). Zugangsdaten und PLZ brauchst du nicht.
 - Hermes liefert Status und Verlauf, aber keinen Liefertag. Den übernimmt die Integration aus den Hermes-Mails.
+- Schafft Hermes die Zustellung an einem Tag nicht mehr, steht das Paket auf „Problem“, und der alte Liefertag entfällt. Mit der nächsten Tour steht es wieder auf „In Zustellung“.
 
 ## Hermes Einrichtungs Service
 
