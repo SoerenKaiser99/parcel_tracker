@@ -1160,6 +1160,36 @@ def _by_shipment(siblings: list[Parcel], update: MailUpdate) -> Parcel | None:
     return (open_ or free)[0]
 
 
+def _other_item(parcel: Parcel, key: str | None) -> bool:
+    """Is the entry a box named after another item than the mail?"""
+    return bool(
+        key and parcel.mail_title and not _only_ordered(parcel) and not _names_item(parcel, key)
+    )
+
+
+def _collected_box(siblings: list[Parcel], update: MailUpdate) -> Parcel | None:
+    """Of the entries of an order, the box the user took out of a pickup point
+    (``MailUpdate.collected``) if Amazon's id does not tell it; None if that is not sure.
+
+    The mail lists no items, and the pickup mail of a box may never have been read, so a
+    box that waits is not sure to be the one. It is the only box the subject's item names;
+    or, of those it names (all of them if it names none: "2 Artikel"), the only one still
+    open, if it waits at a pickup point. But not if a closed one has this mail's line in
+    its history already: then the mail is a copy (``_told_then``).
+    """
+    boxes = [p for p in siblings if not _only_ordered(p)]
+    if update.title:
+        key = title_key(update.title)
+        boxes = [p for p in boxes if _names_item(p, key)]
+        if len(boxes) == 1:
+            return boxes[0]
+    open_ = [p for p in boxes if p.status not in CLOSED_STATUSES]
+    if len(open_) != 1 or open_[0].status is not ParcelStatus.AWAITING_PICKUP:
+        return None
+    text = SHOP_TEXT[ParcelStatus.DELIVERED]
+    return None if any(_told_then(p, update, text) for p in boxes) else open_[0]
+
+
 def _take_over(target: Parcel, update: MailUpdate) -> None:
     """The first box of an order takes over the entry made when it was ordered.
 
@@ -1236,7 +1266,8 @@ def _apply_order(
     makes none: then nothing tells what was cancelled in between. A copy of a box's mail
     without id (forwarded by hand) goes to that box, never to what is left
     (``_copy_of_box``). What was cancelled of the order takes no mail (``cancelled_part``),
-    nor does what is left of it a mail about a box that is gone (``_box_gone``). A box the
+    nor does what is left of it a mail about a box that is gone (``_box_gone``). A mail that
+    tells a pickup closes a box only if it is sure which one (``_collected_box``). A box the
     carrier brought back takes its mails, to change nothing (``_brought_back``).
     """
     entries = _order_parcels(parcels, update.carrier, update.number)
@@ -1245,7 +1276,16 @@ def _apply_order(
     if _box_gone(siblings, update):
         return None
     key = title_key(update.title) if update.title else None
-    if update.shipment_id and siblings:
+    # (the entries a mail about a collected box may mean, if its id tells none of them)
+    unsure = []
+    if update.collected and not any(update.shipment_id in p.shipment_ids for p in siblings):
+        unsure = [p for p in siblings if not (update.shipment_id and p.shipment_ids)]
+    if len(unsure) > 1 or any(_other_item(p, key) for p in unsure):
+        target = _collected_box(unsure, update)
+        if target is None:
+            return None
+        further_shipment = False
+    elif update.shipment_id and siblings:
         target = _by_shipment(siblings, update)
         further_shipment = target is None
     else:
