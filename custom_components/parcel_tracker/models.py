@@ -183,6 +183,9 @@ class TrackingResult:
     # Field groups filled from 17track ("status", "location", "eta", "window", "events");
     # "status" marks a result that is 17track's as a whole (no carrier answer yet).
     enriched: tuple[str, ...] = ()
+    # When the carrier gave up the tour of that day, a new one follows (Hermes). Only for
+    # taking in the answer, not stored.
+    tour_aborted_at: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {

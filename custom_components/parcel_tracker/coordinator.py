@@ -1759,6 +1759,31 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
         if shop := self._on_way_by_shop(parcel, known, result):
             result = kept_on_way(result, known, shop)
         if (
+            result.status is ParcelStatus.EXCEPTION
+            and result.tour_aborted_at is not None
+            and known is not None
+            and known.eta_date is not None
+            and known.eta_date > dt_util.as_local(result.tour_aborted_at).date()
+        ):
+            # Only the day of the aborted tour no longer holds: a later one stays. If a mail
+            # told it ("Neuer Zustelltermin", on that day "kommt heute"), the parcel is on its
+            # way again, whether it was read before or after this answer, and the problem is
+            # not announced once more. ("Out for delivery" before that day was the aborted tour.)
+            if known.status is ParcelStatus.IN_TRANSIT or (
+                known.status is ParcelStatus.OUT_FOR_DELIVERY
+                and known.eta_date <= dt_util.as_local(now).date()
+            ):
+                result = replace(
+                    result, status=known.status, status_text=known.status_text
+                )
+            result = replace(
+                result,
+                eta_date=known.eta_date,
+                eta_latest=known.eta_latest,
+                eta_from=known.eta_from,
+                eta_to=known.eta_to,
+            )
+        if (
             result.status is ParcelStatus.OUT_FOR_DELIVERY
             and known is not None
             and parcel.soon_until is not None
