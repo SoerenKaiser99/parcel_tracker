@@ -2,7 +2,7 @@
 once, the collection afterwards is "Zugestellt"."""
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from homeassistant.util import dt as dt_util
@@ -27,6 +27,7 @@ from custom_components.parcel_tracker.schedule import today_group
 from custom_components.parcel_tracker.store import ParcelStore
 
 from .conftest import DAYTIME
+from .test_coordinator_mail import FakeMailbox
 from .test_hermes import CODE, DELIVERED_FLAG, _event, _shop_history
 
 PHONE = "notify.mobile_app_handy"
@@ -154,3 +155,99 @@ async def test_an_aborted_tour_no_longer_comes_today(hass, freezer, code, status
     await poll("DELIVERY_TOUR_STARTED", code, "DELIVERY_TOUR_STARTED")
     assert parcel.status is ParcelStatus.OUT_FOR_DELIVERY
     assert today_group(parcel, dt_util.now().date()) is not None
+
+
+ABORTED = ("DELIVERY_ABORTED_LACK_OF_TIME", "2026-09-29T16:00:00Z")
+TUESDAY, WEDNESDAY, FRIDAY = date(2026, 9, 29), date(2026, 9, 30), date(2026, 10, 2)
+
+
+def _hermes_mail(body, sent):
+    return (
+        "From: Hermes <noreply@paketankuendigung.myhermes.de>\r\n"
+        f"Message-ID: <{sent[5:7]}-{sent[17:19]}@example.org>\r\n"
+        f"Subject: Wichtige Information zur Zustellung deiner Hermes Sendung\r\nDate: {sent}\r\n"
+        "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"
+        f"{body}\r\nSendungsnummer {NUMBER}\r\n"
+    ).encode()
+
+
+NEW_DAY = _hermes_mail(
+    "wir schaffen es heute leider nicht.\r\nNeuer Zustelltermin am\r\nMittwoch, 30.09.2026",
+    "Tue, 29 Sep 2026 18:05:00 +0200",
+)
+
+
+@pytest.fixture
+async def aborted_tour(hass, freezer):
+    """A parcel out for delivery on Tuesday 2026-09-29; every message is chosen."""
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to("2026-09-29 08:00:00+00:00")
+    hass.states.async_set(PHONE, "unknown")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"postcode": "10115"},
+        options={CONF_NOTIFY_TARGETS: [PHONE], CONF_NOTIFY_EVENTS: list(NOTIFY_EVENTS)},
+    )
+    entry.add_to_hass(hass)
+    store = ParcelStore(hass)
+    await store.async_load()
+    carrier, box = AnsweringHermes(), FakeMailbox()
+    coord = ParcelCoordinator(hass, entry, store, {"hermes": carrier}, box)
+    steps = [_event("DELIVERY_TOUR_STARTED", "2026-09-29T05:10:00Z", "In Zustellung.")]
+    carrier.payload = [{"barcode": NUMBER, "parcelProgress": steps}]
+    parcel = await coord.async_add(NUMBER, "hermes", "Schuhe")
+    await coord.async_refresh()
+    parcel.result = replace(parcel.result, eta_date=TUESDAY)
+    await hass.async_block_till_done()
+
+    async def poll(at, step=None):
+        if step:
+            steps.insert(0, _event(*step, step[0]))
+        freezer.move_to(at)
+        await coord.async_refresh()
+        await hass.async_block_till_done()
+
+    async def read(raw):
+        box.mails = [("1", raw)]
+        for mailbox in coord._mailboxes:
+            mailbox.next = dt_util.utcnow()
+        await coord.async_import_mail()
+        await hass.async_block_till_done()
+
+    return parcel, poll, read
+
+
+@pytest.mark.parametrize("mail_first", [False, True])
+async def test_the_new_day_of_a_mail_outlives_the_aborted_tour(hass, aborted_tour, mail_first):
+    """Hermes goes on answering "aborted" until the next tour: the new day stays, and the
+    problem is told once at most (never if the mail was read first)."""
+    parcel, poll, read = aborted_tour
+    calls = async_mock_service(hass, "notify", "send_message")
+    if not mail_first:
+        await poll("2026-09-29 16:10:00+00:00", ABORTED)
+        assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.EXCEPTION, None)
+    await read(NEW_DAY)
+    await poll("2026-09-29 18:00:00+00:00", ABORTED if mail_first else None)
+    await poll("2026-09-29 20:00:00+00:00")
+    assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.IN_TRANSIT, WEDNESDAY)
+    problems = [c for c in calls if "⚠️" in c.data["message"]]
+    assert len(problems) == (0 if mail_first else 1)
+
+    # The next tour fails as well: now that day no longer holds either.
+    await poll("2026-09-30 06:00:00+00:00", ("DELIVERY_TOUR_STARTED", "2026-09-30T05:10:00Z"))
+    assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.OUT_FOR_DELIVERY, WEDNESDAY)
+    await poll("2026-09-30 16:10:00+00:00", (ABORTED[0], "2026-09-30T16:00:00Z"))
+    assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.EXCEPTION, None)
+
+
+@pytest.mark.parametrize(
+    ("code", "day"), [(ABORTED[0], FRIDAY), ("RETURN_TO_SENDER", None)]
+)
+async def test_a_problem_without_a_new_mail_stays_a_problem(aborted_tour, code, day):
+    """A tour before the day announced: "out for delivery" is over, the later day holds.
+    A parcel on its way back comes on no day."""
+    parcel, poll, _ = aborted_tour
+    parcel.result = replace(parcel.result, eta_date=FRIDAY)
+    for at in ("2026-09-29 16:10:00+00:00", "2026-09-29 18:00:00+00:00"):
+        await poll(at, (code, ABORTED[1]) if "16:10" in at else None)
+        assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.EXCEPTION, day)

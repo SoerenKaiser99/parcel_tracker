@@ -37,6 +37,9 @@ HERMES_URL = "https://api.my-deliveries.de/tnt/v2/shipments/search"
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
 _HEADERS = {"Accept": "application/json", "X-Language": "de"}
 
+# "Leider schaffen wir es heute nicht": a problem, so that the day a mail named is dropped
+# (the parcel no longer comes today), but not a later one. The next tour follows.
+_TOUR_ABORTED = "DELIVERY_ABORTED_LACK_OF_TIME"
 _STATUS = {
     **dict.fromkeys(
         ("ANNOUNCED", "ORDER_INFO_RECEIVED", "PREANNOUNCED", "PARCELSHOP_DROP_OFF"),
@@ -71,9 +74,7 @@ _STATUS = {
         (
             "RETURN_DELIVERED_TO_SENDER", "RETURN_TO_SENDER", "RETURN", "NOT_DELIVERABLE",
             "UNKNOWN_WHEREABOUTS",
-            # "Leider schaffen wir es heute nicht": a problem, so that the day a mail named
-            # is dropped (the parcel no longer comes today). The next tour follows.
-            "DELIVERY_ABORTED_LACK_OF_TIME",
+            _TOUR_ABORTED,
         ),
         ParcelStatus.EXCEPTION,
     ),
@@ -188,6 +189,7 @@ def parse_hermes(data: Any) -> TrackingResult:
     )
     status = _status(current) if current else ParcelStatus.UNKNOWN
     delivered_at = _ts(current.get("timestamp")) if status is ParcelStatus.DELIVERED else None
+    aborted = current is not None and current["parcelStatus"] == _TOUR_ABORTED
     attributes = parcel.get("parcelAttributes")
     if isinstance(attributes, dict) and attributes.get("delivered"):
         # Not for a parcel waiting in a PaketShop: whatever the flag means there, the
@@ -213,6 +215,7 @@ def parse_hermes(data: Any) -> TrackingResult:
         pickup_until=None,
         delivered_at=delivered_at,
         events=events,
+        tour_aborted_at=_ts(current.get("timestamp")) if aborted else None,
     )
 
 
