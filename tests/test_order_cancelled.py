@@ -103,6 +103,44 @@ def test_cancellation_mails_name_the_order_and_the_status(name, number, carrier,
     assert result.amazon is (carrier == "amazon")  # counts as an Amazon mail we know
 
 
+def _items_cancelled(named, mail=AMAZON):
+    """The subject of issue #124 on a mail we know (no real one was seen so far)."""
+    msg = load_mail(mail)
+    msg.replace_header("Subject", f"Stornierte Artikel: {named}")
+    return msg
+
+
+SYRUP = "Beispiel-Sirup Himbeer 1 Liter (Glas..."
+
+
+@pytest.mark.parametrize("named", [SYRUP, f"10 „{SYRUP}“"])
+def test_the_subject_of_cancelled_items_cancels_the_order_of_that_item(named):
+    result = parse_mail(_items_cancelled(named))
+    [update] = result.updates
+    assert (update.number, update.status, update.title) == (ORDER, ParcelStatus.CANCELLED, TITLE)
+    assert result.amazon
+    order = _order()
+    assert apply_update({ORDER: order}, update, NOW).parcel is order
+    assert order.status is ParcelStatus.CANCELLED
+
+
+@pytest.mark.parametrize("more", ["", " und 1 weiterer Artikel"])
+def test_the_subject_of_cancelled_items_leaves_the_rest_of_the_order(more):
+    """What must not happen: items still to come are closed with the cancelled one."""
+    [update] = parse_mail(_items_cancelled(SYRUP + more)).updates
+    order = _order(title=f"{TITLE} und 2 weitere Artikel")
+    assert apply_update({ORDER: order}, update, NOW) is None
+    assert order.status is ParcelStatus.PRE_TRANSIT
+
+
+def test_a_subject_that_only_counts_the_cancelled_items_never_takes_the_count_for_a_name():
+    assert parse_mail(_items_cancelled("2 Artikel")).updates == []
+    # Where the text names the first one, the further one is not forgotten.
+    [update] = parse_mail(_items_cancelled("2 Artikel", AMAZON_ITEMS)).updates
+    assert update.title.startswith("Beispiel-Saugroboter")
+    assert update.title.endswith(" und 1 weiterer Artikel")
+
+
 def test_an_item_cancellation_without_an_item_tells_nothing():
     msg = load_mail(AMAZON_ITEMS)
     body = msg.get_content().replace("Aufgegeben am 4. Juli 2025", "")

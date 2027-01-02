@@ -10,6 +10,7 @@ those of the real sequence at the end by the anonymiser.
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 
+import pytest
 from pytest_homeassistant_custom_component.common import (
     async_capture_events,
     async_mock_service,
@@ -343,6 +344,26 @@ def test_cancelling_one_item_of_the_rest_leaves_the_others():
     assert (change.parcel, change.old_status) == (parcels[P2], ORDERED)
     assert _state(parcels)[P2] == (ORDERED, [(LAMP, 1)])
     assert name_parts(parcels[P2]) == (TITLES[LAMP], 0)
+
+
+@pytest.mark.parametrize("quoted", [True, False])
+def test_the_subject_of_cancelled_items_takes_only_what_the_mail_lists(quoted):
+    """Issue #124, "Stornierte Artikel: …": one item, then two, of an order of four."""
+    parcels: dict = {}
+    _read(parcels, _ordered((TAPE, 1), (CABLE, 1), (LAMP, 2)))
+    for articles, when in (((CABLE, 1),), 1), (((TAPE, 1), (LAMP, 1)), 2):
+        msg = _cancelled(*articles, when=when)
+        named = str(msg["Subject"]).split(": ", 1)[1]
+        if not quoted:
+            named = named.split(" ", 1)[1].replace("„", "").replace("“", "")
+        msg.replace_header("Subject", f"Stornierte Artikel: {named}")
+        [update] = parse_mail(msg).updates
+        apply_update(parcels, update, NOW)
+    assert _state(parcels) == {
+        NUMBER: (ORDERED, [(LAMP, 1)]),
+        P2: (CANCELLED, [(CABLE, 1)]),
+        P3: (CANCELLED, [(TAPE, 1), (LAMP, 1)]),
+    }
 
 
 def test_an_item_cancelled_before_the_first_box_is_in_no_rest():

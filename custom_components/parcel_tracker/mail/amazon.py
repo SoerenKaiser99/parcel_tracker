@@ -75,9 +75,13 @@ _ONLY_A_COUNT = re.compile(r"(\d{1,4})\s+Artikel", re.IGNORECASE)
 # Cancellations. "Ihre Bestellung wurde storniert.": the whole order. "Artikel erfolgreich
 # storniert: …" (the item in the subject) and "Erfolgreiche Stornierung von Artikeln aus
 # Ihrer …-Bestellung" (the item below "Aufgegeben am …"): items of it, maybe not all.
+# "Stornierte Artikel: …" as well (#124: only its subject is known, so what it names is read
+# with and without quotes, and as a mere count).
 # The order number stands as "Bestellnr.", "Bestellung #…" or "Bestell-Nr.…", in the
 # head of the mail and again above its items.
 _CANCELLED = "artikel erfolgreich storniert"
+_CANCELLED_ITEMS = "stornierte artikel"
+_CANCELLED_SUBJECT = re.compile(r"^\s*stornierte artikel:\s*(?P<title>\S.*?)\s*$", re.IGNORECASE)
 _ORDER_CANCELLED = "ihre bestellung wurde storniert"
 _ITEMS_CANCELLED = "erfolgreiche stornierung von artikeln"
 _CANCELLED_ORDER = re.compile(
@@ -117,6 +121,7 @@ _PREFIXES = {
     _DELAY: ParcelStatus.IN_TRANSIT,
     _DELAY_2026: ParcelStatus.IN_TRANSIT,
     _CANCELLED: ParcelStatus.CANCELLED,
+    _CANCELLED_ITEMS: ParcelStatus.CANCELLED,
     "in zustellung": ParcelStatus.OUT_FOR_DELIVERY,
     "unterwegs zur zustellung": ParcelStatus.OUT_FOR_DELIVERY,
     "zur auslieferung": ParcelStatus.OUT_FOR_DELIVERY,
@@ -269,10 +274,10 @@ def subject_title(subj: str) -> str | None:
     return shorten(title)
 
 
-def _collected(subj: str) -> tuple[int, str | None]:
-    """(how many items were collected, the item named) of "Abgeholt: <item>" and "Abgeholt:
-    2 Artikel", which names none; (0, None) for any other subject."""
-    match = _COLLECTED_SUBJECT.match(subj)
+def _subject_items(pattern: re.Pattern[str], subj: str) -> tuple[int, str | None]:
+    """(how many items, the item named) of "Abgeholt: <item>" and "Abgeholt: 2 Artikel",
+    which names none; (0, None) for a subject ``pattern`` does not match."""
+    match = pattern.match(subj)
     if not match:
         return 0, None
     raw = match.group("title")
@@ -701,12 +706,13 @@ def _cancellation(msg: EmailMessage, subj: str, text: str, sent: datetime) -> li
     numbers = dict.fromkeys(_CANCELLED_ORDER.findall(text))
     title = None
     if not subj.strip().lower().startswith(_ORDER_CANCELLED):
-        title = subject_title(subj)
+        count, named = _subject_items(_CANCELLED_SUBJECT, subj)
+        title = named or subject_title(subj)
         if title is None and is_unavailable_cancellation(subj):
             listed = [shorten(m.group("title")) for m in _LISTED_ITEM.finditer(text)]
             title = _with_more(listed[0], len(listed) - 1) if listed else None
         if title is None and (item := _CANCELLED_ITEM.search(text)):
-            title = shorten(item.group("title"))
+            title = _with_more(item.group("title"), max(count - 1, 0))
         if title is None:
             return []
     cancelled = {}
@@ -817,7 +823,7 @@ def parse_amazon(msg: EmailMessage, read_otp: bool) -> list[MailUpdate]:
         otp = _OTP.search(text) or _OTP.search(html_body_text(msg))
         code = otp.group(1) if otp else None
 
-    collected, item_collected = _collected(subj)
+    collected, item_collected = _subject_items(_COLLECTED_SUBJECT, subj)
     from_subject = (item_collected or subject_title(subj)) if len(orders) == 1 else None
     # An order the mail names as several shipments has several ids, and which link is
     # whose is not told: none of them gets one (the item tells them apart, as without).
