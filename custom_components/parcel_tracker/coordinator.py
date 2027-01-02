@@ -1766,9 +1766,13 @@ class ParcelCoordinator(DataUpdateCoordinator[dict[str, Parcel]]):
             and known.eta_date > dt_util.as_local(result.tour_aborted_at).date()
         ):
             # Only the day of the aborted tour no longer holds: a later one stays. If a mail
-            # told it ("Neuer Zustelltermin"), the parcel is on its way again, whether it was
-            # read before or after this answer, and the problem is not announced once more.
-            if known.status is ParcelStatus.IN_TRANSIT:
+            # told it ("Neuer Zustelltermin", on that day "kommt heute"), the parcel is on its
+            # way again, whether it was read before or after this answer, and the problem is
+            # not announced once more. ("Out for delivery" before that day was the aborted tour.)
+            if known.status is ParcelStatus.IN_TRANSIT or (
+                known.status is ParcelStatus.OUT_FOR_DELIVERY
+                and known.eta_date <= dt_util.as_local(now).date()
+            ):
                 result = replace(
                     result, status=known.status, status_text=known.status_text
                 )

@@ -240,6 +240,20 @@ async def test_the_new_day_of_a_mail_outlives_the_aborted_tour(hass, aborted_tou
     assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.EXCEPTION, None)
 
 
+async def test_a_mail_that_it_comes_today_beats_the_abort_of_the_day_before(hass, aborted_tour):
+    """Hermes may still answer yesterday's "aborted" when the mail of the new tour is read."""
+    parcel, poll, read = aborted_tour
+    calls = async_mock_service(hass, "notify", "send_message")
+    await poll("2026-09-29 16:10:00+00:00", ABORTED)
+    await poll("2026-09-30 06:00:00+00:00")
+    today = _hermes_mail("Deine Sendung kommt heute.", "Wed, 30 Sep 2026 07:55:00 +0200")
+    await read(today.replace(b"Wichtige Information zur Zustellung deiner Hermes Sendung",
+                             b"Deine Sendung kommt heute."))
+    await poll("2026-09-30 07:30:00+00:00")
+    assert (parcel.status, parcel.result.eta_date) == (ParcelStatus.OUT_FOR_DELIVERY, WEDNESDAY)
+    assert len([c for c in calls if "⚠️" in c.data["message"]]) == 1
+
+
 @pytest.mark.parametrize(
     ("code", "day"), [(ABORTED[0], FRIDAY), ("RETURN_TO_SENDER", None)]
 )
