@@ -160,7 +160,13 @@ def test_a_package_delivered_without_an_order_follows_the_carrier():
 
 @pytest.mark.parametrize(
     "subject",
-    [f"Order {ALI_ORDER}: something new", f"Package {DHL} has news for you"],
+    [
+        f"Order {ALI_ORDER}: something new",
+        f"Package {DHL} has news for you",
+        # What must not happen: closed although it has not arrived.
+        f"Package {DHL} has been delivered to the local carrier",
+        f"Package {DHL} has not been delivered",
+    ],
 )
 def test_english_steps_nobody_knows_stay_unrecognised(subject):
     result = parse_mail(_ali(subject, "Hi Max Mustermann,"))
