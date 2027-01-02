@@ -119,6 +119,8 @@ _PACKAGE_STEPS: dict[str, tuple[ParcelStatus, str | None]] = {
     "wurde zugestellt": (ParcelStatus.DELIVERED, None),
     # (an account in English: "Package <number> is out for delivery", #76)
     "is out for delivery": (ParcelStatus.OUT_FOR_DELIVERY, None),
+    # ("Package <number> has been delivered", #76)
+    "has been delivered": (ParcelStatus.DELIVERED, None),
 }
 # "Lieferprobleme für Packstück <number>": it could not be delivered ("konnte … nicht
 # zugestellt werden"); what follows is told by the next mail (see ``PROBLEM_TEXT``).
